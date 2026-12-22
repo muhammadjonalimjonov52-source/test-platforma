@@ -1,0 +1,16 @@
+{
+  "name": "test-platforma",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Test platformasi — Frontend (React/Vite) + Backend (Express/SQLite) with Superadmin, PDF and Code test import",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend run build",
+    "render-build": "npm --prefix backend install && npm --prefix frontend install && npm --prefix frontend run build",
+    "start": "npm --prefix backend run start"
+  }
+}

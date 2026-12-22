@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="uz">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Test Platforma — Onlayn Test Tizimi</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      (function () {
+        var timer = setTimeout(function () {
+          var root = document.getElementById('root');
+          if (root && root.children.length === 0) {
+            root.innerHTML =
+              '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#f1f5f9;font-family:Inter,system-ui,sans-serif;color:#0f172a;">' +
+              '<div style="max-width:520px;width:100%;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:32px;box-shadow:0 8px 28px rgba(15,23,42,0.08);">' +
+              '<h1 style="margin:0 0 10px;font-size:22px;color:#b91c1c;">Ilova noto\'g\'ri serverda ochildi</h1>' +
+              '<p style="margin:0 0 16px;font-size:14.5px;line-height:1.6;color:#334155;">' +
+              'Bu React ilovasi va uning backend API qismi <strong>VS Code Live Server</strong> (<code>127.0.0.1:5500</code>) yoki faylni to\'g\'ridan-to\'g\'ri ochish (<code>file://</code>) orqali ishlamaydi.' +
+              '</p>' +
+              '<div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:14px 16px;margin-bottom:18px;font-size:13.5px;line-height:1.6;color:#1e293b;">' +
+              '<strong>To\'g\'ri ishga tushirish:</strong><br/>' +
+              '1. Loyiha papkasidagi <code>start.bat</code> faylini ikki marta bosing (yoki terminalda <code>npm.cmd start</code> yozing).<br/>' +
+              '2. Brauzerda quyidagi manzilni oching:' +
+              '</div>' +
+              '<a href="http://localhost:5000" style="display:inline-flex;align-items:center;justify-content:center;width:100%;padding:12px 18px;border-radius:10px;background:#4f46e5;color:#fff;font-weight:600;font-size:14.5px;text-decoration:none;box-sizing:border-box;">' +
+              'http://localhost:5000 manzilini ochish' +
+              '</a>' +
+              '</div>' +
+              '</div>';
+          }
+        }, 800);
+        window.__tpClearFallback = function () { clearTimeout(timer); };
+      })();
+    </script>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

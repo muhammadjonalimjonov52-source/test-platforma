@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 270" width="640" height="270" font-family="Inter, Arial, sans-serif">
+  <rect width="640" height="270" fill="#ffffff" rx="14" stroke="#cbd5e1" stroke-width="2"/>
+
+  <!-- Period title -->
+  <text x="320" y="38" text-anchor="middle" font-size="19" font-weight="700" fill="#0f172a">
+    XIX asrning II yarmi — XX asrning I yarmi
+  </text>
+
+  <!-- Country labels -->
+  <text x="215" y="78" text-anchor="middle" font-size="18" font-weight="700" fill="#312e81">
+    Buyuk Britaniya
+  </text>
+  <text x="425" y="78" text-anchor="middle" font-size="18" font-weight="700" fill="#0f766e">
+    Fransiya
+  </text>
+
+  <!-- Overlapping ellipses -->
+  <ellipse cx="235" cy="166" rx="150" ry="72" fill="#6366f1" fill-opacity="0.14" stroke="#312e81" stroke-width="2.5"/>
+  <ellipse cx="405" cy="166" rx="150" ry="72" fill="#14b8a6" fill-opacity="0.14" stroke="#0f766e" stroke-width="2.5"/>
+
+  <!-- Region labels -->
+  <text x="190" y="175" text-anchor="middle" font-size="28" font-weight="800" fill="#1e1b4b">I</text>
+  <text x="320" y="175" text-anchor="middle" font-size="26" font-weight="800" fill="#0f172a">III</text>
+  <text x="450" y="175" text-anchor="middle" font-size="28" font-weight="800" fill="#115e59">II</text>
+</svg>
