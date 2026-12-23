@@ -1,4 +1,9 @@
 import express from 'express';
+import multer from 'multer';
+import path from 'node:path';
+import fs from 'node:fs';
+import crypto from 'node:crypto';
+import { config } from '../config/env.js';
 import { getDb, runInTransaction } from '../db/database.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
 import {
@@ -9,6 +14,34 @@ import {
 
 const router = express.Router();
 router.use(authenticate);
+
+const aiUploadsDir = path.join(config.uploadsDir, 'ai');
+fs.mkdirSync(aiUploadsDir, { recursive: true });
+const ALLOWED_IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif']);
+
+const aiImageUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => {
+      fs.mkdirSync(aiUploadsDir, { recursive: true });
+      cb(null, aiUploadsDir);
+    },
+    filename: (_req, file, cb) => {
+      const ext = path.extname(file.originalname || '').toLowerCase();
+      const safeExt = ALLOWED_IMAGE_EXTS.has(ext) ? ext : '.png';
+      cb(null, `${Date.now()}-${crypto.randomUUID()}${safeExt}`);
+    }
+  }),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const isImage = file.mimetype.startsWith('image/') && (!ext || ALLOWED_IMAGE_EXTS.has(ext));
+    if (!isImage) {
+      cb(new Error('Faqat rasm fayllari (.png, .jpg, .jpeg, .webp, .gif) ruxsat etiladi'));
+      return;
+    }
+    cb(null, true);
+  }
+});
 
 function mapMessage(row) {
   let sources = [];
@@ -23,6 +56,7 @@ function mapMessage(row) {
     session_id: row.session_id,
     role: row.role,
     content: row.content,
+    image_url: row.image_url || '',
     sources,
     provider_used: row.provider_used || '',
     created_at: row.created_at
@@ -108,6 +142,23 @@ router.get('/status', (_req, res) => {
   return res.json(getPublicAiStatus(db));
 });
 
+router.post('/upload-image', (req, res, next) => {
+  const status = getPublicAiStatus(getDb());
+  const isManager = req.user.role === 'superadmin' || req.user.role === 'admin';
+  if (!status.enabled && !isManager) {
+    return res.status(403).json({
+      error: "AI yordamchi hozircha administrator tomonidan o'chirilgan"
+    });
+  }
+  return aiImageUpload.single('image')(req, res, (err) => {
+    if (err) return next(err);
+    if (!req.file) {
+      return res.status(400).json({ error: 'Rasm fayli tanlanmadi' });
+    }
+    return res.json({ image_url: `/uploads/ai/${req.file.filename}` });
+  });
+});
+
 router.get('/sessions', (req, res) => {
   const db = getDb();
   const sessions = db
@@ -185,6 +236,8 @@ router.post('/chat', async (req, res) => {
   const rawSessionId = req.body.session_id ? Number(req.body.session_id) : null;
   const rawAttemptId = req.body.attempt_id ? Number(req.body.attempt_id) : null;
   const rawQuestionId = req.body.question_id ? Number(req.body.question_id) : null;
+  const rawImageUrl = String(req.body.image_url || '').trim();
+  const imageUrl = rawImageUrl && rawImageUrl.startsWith('/uploads/') ? rawImageUrl : '';
   let message = String(req.body.message || '').trim();
 
   if (message.length > 4000) {
@@ -214,7 +267,10 @@ router.post('/chat', async (req, res) => {
   }
 
   if (!message) {
-    if (questionContext) {
+    if (imageUrl) {
+      message =
+        "Ushbu rasmdagi savolni tahlil qilib, to'g'ri javobini batafsil tushuntirib bering.";
+    } else if (questionContext) {
       message =
         "Ushbu test savoli menga bahsli tuyuldi. Onlayn manbalar asosida to'g'ri javob qaysi ekanini va nima uchun shundayligini batafsil tushuntirib bering.";
     } else {
@@ -256,7 +312,9 @@ router.post('/chat', async (req, res) => {
       db,
       userMessage: message,
       history,
-      questionContext
+      questionContext,
+      imageUrl,
+      isManager
     });
   } catch (err) {
     return res.status(502).json({
@@ -267,15 +325,15 @@ router.post('/chat', async (req, res) => {
   const saved = runInTransaction((tx) => {
     const userInfo = tx
       .prepare(
-        `INSERT INTO ai_chat_messages (session_id, role, content, sources_json, provider_used)
-         VALUES (?, 'user', ?, '[]', '')`
+        `INSERT INTO ai_chat_messages (session_id, role, content, image_url, sources_json, provider_used)
+         VALUES (?, 'user', ?, ?, '[]', '')`
       )
-      .run(session.id, message);
+      .run(session.id, message, imageUrl);
 
     const assistantInfo = tx
       .prepare(
-        `INSERT INTO ai_chat_messages (session_id, role, content, sources_json, provider_used)
-         VALUES (?, 'assistant', ?, ?, ?)`
+        `INSERT INTO ai_chat_messages (session_id, role, content, image_url, sources_json, provider_used)
+         VALUES (?, 'assistant', ?, '', ?, ?)`
       )
       .run(
         session.id,
@@ -351,7 +409,8 @@ router.post('/settings/test', requireRole('superadmin', 'admin'), async (_req, r
   try {
     const result = await generateAiReply({
       db: getDb(),
-      userMessage: "O'zbekiston poytaxti qaysi shahar? 1 jumlada javob bering."
+      userMessage: "O'zbekiston poytaxti qaysi shahar? 1 jumlada javob bering.",
+      isManager: true
     });
     return res.json({
       ok: true,

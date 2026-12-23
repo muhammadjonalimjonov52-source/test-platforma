@@ -21,7 +21,8 @@ import {
   Edit3,
   ChevronDown,
   ChevronUp,
-  Zap
+  Zap,
+  ImagePlus
 } from 'lucide-react';
 import { api, resolveAssetUrl } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -87,6 +88,7 @@ export default function AiChatPage({ inAdmin = false }) {
   const { notify } = useToast();
   const location = useLocation();
   const messagesEndRef = useRef(null);
+  const fileInputRef = useRef(null);
   const canManageAi = inAdmin || isManager;
 
   const [status, setStatus] = useState(null);
@@ -96,6 +98,9 @@ export default function AiChatPage({ inAdmin = false }) {
   const [pinExpanded, setPinExpanded] = useState(false);
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
+  const [attachedImage, setAttachedImage] = useState('');
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [zoomImage, setZoomImage] = useState(null);
   const [loadingSessions, setLoadingSessions] = useState(true);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [sending, setSending] = useState(false);
@@ -228,6 +233,25 @@ export default function AiChatPage({ inAdmin = false }) {
     setActiveQuestionContext(null);
     setMessages([]);
     setInput('');
+    setAttachedImage('');
+  };
+
+  const handleImageSelect = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadingImage(true);
+    try {
+      const formData = new FormData();
+      formData.append('image', file);
+      const res = await api.upload('/api/ai/upload-image', formData);
+      setAttachedImage(res.image_url || '');
+      notify('Rasm biriktirildi', 'success');
+    } catch (err) {
+      notify(err.message, 'error');
+    } finally {
+      setUploadingImage(false);
+    }
   };
 
   const handleDeleteSession = async (e, id) => {
@@ -256,21 +280,36 @@ export default function AiChatPage({ inAdmin = false }) {
 
   const sendMessage = async (textOverride) => {
     const text = String(textOverride ?? input).trim();
-    if (!text || sending) return;
+    const imgToSend = textOverride ? '' : attachedImage;
+    if ((!text && !imgToSend) || sending || uploadingImage) return;
+
+    const displayText =
+      text || "Ushbu rasmdagi savolni tahlil qilib, to'g'ri javobini batafsil tushuntirib bering.";
 
     setSending(true);
-    if (!textOverride) setInput('');
+    if (!textOverride) {
+      setInput('');
+      setAttachedImage('');
+    }
 
     const tempUserId = `temp-user-${Date.now()}`;
     setMessages((prev) => [
       ...prev,
-      { id: tempUserId, role: 'user', content: text, sources: [], created_at: '' }
+      {
+        id: tempUserId,
+        role: 'user',
+        content: displayText,
+        image_url: imgToSend,
+        sources: [],
+        created_at: ''
+      }
     ]);
 
     try {
       const res = await api.post('/api/ai/chat', {
         session_id: activeSession?.id || undefined,
-        message: text
+        message: text,
+        image_url: imgToSend || undefined
       });
 
       setActiveSession(res.session);
@@ -295,7 +334,10 @@ export default function AiChatPage({ inAdmin = false }) {
       });
     } catch (err) {
       setMessages((prev) => prev.filter((m) => m.id !== tempUserId));
-      if (!textOverride) setInput(text);
+      if (!textOverride) {
+        setInput(text);
+        setAttachedImage(imgToSend);
+      }
       notify(err.message, 'error');
     } finally {
       setSending(false);
@@ -964,7 +1006,18 @@ export default function AiChatPage({ inAdmin = false }) {
                     )}
 
                     {msg.role === 'user' ? (
-                      <div className="ai-msg-text">{msg.content}</div>
+                      <>
+                        {msg.image_url && (
+                          <div
+                            className="ai-msg-image"
+                            onClick={() => setZoomImage(resolveAssetUrl(msg.image_url))}
+                            title="Kattalashtirish uchun bosing"
+                          >
+                            <img src={resolveAssetUrl(msg.image_url)} alt="Biriktirilgan rasm" />
+                          </div>
+                        )}
+                        <div className="ai-msg-text">{msg.content}</div>
+                      </>
                     ) : (
                       <>
                         <AiMessageContent content={msg.content} />
@@ -985,6 +1038,21 @@ export default function AiChatPage({ inAdmin = false }) {
               <div ref={messagesEndRef} />
             </div>
 
+            {attachedImage && (
+              <div className="ai-attach-preview">
+                <img src={resolveAssetUrl(attachedImage)} alt="Yuklangan rasm" />
+                <span>Rasm savol bilan birga yuboriladi</span>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  title="Rasmni olib tashlash"
+                  onClick={() => setAttachedImage('')}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            )}
+
             <form
               className="ai-composer"
               onSubmit={(e) => {
@@ -992,10 +1060,26 @@ export default function AiChatPage({ inAdmin = false }) {
                 sendMessage();
               }}
             >
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                style={{ display: 'none' }}
+                onChange={handleImageSelect}
+              />
+              <button
+                type="button"
+                className="btn btn-secondary ai-attach-btn"
+                title="Rasmli savol yuklash (PNG, JPG, WEBP)"
+                disabled={sending || uploadingImage}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                {uploadingImage ? <Loader2 size={17} className="spin" /> : <ImagePlus size={18} />}
+              </button>
               <textarea
                 className="textarea ai-composer-input"
                 rows={2}
-                placeholder="Savolingizni yozing... (Enter — yuborish, Shift+Enter — yangi qator)"
+                placeholder="Savolingizni yozing yoki rasm yuklang... (Enter — yuborish)"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
@@ -1004,13 +1088,19 @@ export default function AiChatPage({ inAdmin = false }) {
               <button
                 type="submit"
                 className="btn btn-primary ai-send-btn"
-                disabled={sending || !input.trim()}
+                disabled={sending || uploadingImage || (!input.trim() && !attachedImage)}
               >
                 <Send size={16} />
                 <span>Yuborish</span>
               </button>
             </form>
           </section>
+        </div>
+      )}
+
+      {zoomImage && (
+        <div className="image-lightbox" onClick={() => setZoomImage(null)}>
+          <img src={zoomImage} alt="Kattalashtirilgan rasm" />
         </div>
       )}
     </div>

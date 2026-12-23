@@ -20,6 +20,7 @@ backend/data/*.db-shm
 backend/uploads/questions/*
 !backend/uploads/questions/tarix-q17-xarita.svg
 !backend/uploads/questions/tarix-q20-venn.svg
+backend/uploads/ai/*
 
 # Logs & OS junk
 *.log

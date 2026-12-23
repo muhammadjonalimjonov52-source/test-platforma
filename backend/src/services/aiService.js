@@ -640,6 +640,7 @@ async function callOpenAiCompatible({
   systemPrompt,
   history,
   userMessage,
+  imageAttachment,
   questionContext
 }) {
   const cleanBase = (baseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '');
@@ -665,7 +666,22 @@ async function callOpenAiCompatible({
       content: String(msg.content || '')
     });
   }
-  messages.push({ role: 'user', content: String(userMessage || '') });
+  if (imageAttachment?.kind === 'inline_data') {
+    messages.push({
+      role: 'user',
+      content: [
+        { type: 'text', text: String(userMessage || '') },
+        {
+          type: 'image_url',
+          image_url: {
+            url: `data:${imageAttachment.mime_type};base64,${imageAttachment.data}`
+          }
+        }
+      ]
+    });
+  } else {
+    messages.push({ role: 'user', content: String(userMessage || '') });
+  }
 
   let res;
   try {
@@ -710,7 +726,13 @@ async function callOpenAiCompatible({
   };
 }
 
-function buildOnlineSearchReply({ userMessage, questionContext, sources }) {
+function buildOnlineSearchReply({
+  userMessage,
+  questionContext,
+  sources,
+  imageAttachment = null,
+  isManager = false
+}) {
   const lines = [];
 
   if (questionContext) {
@@ -768,6 +790,12 @@ function buildOnlineSearchReply({ userMessage, questionContext, sources }) {
   } else {
     lines.push(`**So'rov:** ${userMessage}`);
     lines.push('');
+    if (imageAttachment?.kind === 'inline_data') {
+      lines.push(
+        "**Rasm qabul qilindi:** Rasmni vizual o'qish va ichidagi matn/formulalarni to'liq tahlil qilish uchun **Google Gemini** (`AIza...`) rejimi yoqilishi kerak."
+      );
+      lines.push('');
+    }
     if (sources.length > 0) {
       lines.push("**Onlayn manbalardan topilgan ma'lumotlar:**");
       for (const s of sources) {
@@ -775,25 +803,35 @@ function buildOnlineSearchReply({ userMessage, questionContext, sources }) {
       }
       lines.push('');
       lines.push("To'liq maqolalarni pastdagi **\"Onlayn manbalar\"** tugmalari orqali ochishingiz mumkin.");
-    } else {
+    } else if (!imageAttachment) {
       lines.push(
         "Afsuski, bu so'rov bo'yicha Wikipedia / ochiq manbalardan aniq maqola topilmadi. Savolni qisqaroq va asosiy atama bilan yozib ko'ring (masalan: *\"Gandimiyon shartnomasi\"*, *\"Amir Temur\"*, *\"Puni urushlari\"*)."
       );
     }
   }
 
-  lines.push('');
-  lines.push(
-    "> **Maslahat:** Admin panel → **AI Yordamchi → AI Sozlamalari** bo'limida bepul Google Gemini API kalitini ulasangiz, to'liq suhbatdosh AI + Google Search tekshiruvi va rasmli savollar tahlili ishga tushadi."
-  );
+  if (isManager) {
+    lines.push('');
+    lines.push(
+      "> **Admin eslatmasi:** Yuqoridagi **AI Sozlamalari** bo'limida bepul Google Gemini API kalitini (`AIza...`) ulasangiz, to'liq suhbatdosh AI + Google Search tekshiruvi va rasmli savollar tahlili ishga tushadi."
+    );
+  }
 
   return lines.join('\n');
 }
 
-export async function generateAiReply({ db, userMessage, history = [], questionContext = null }) {
+export async function generateAiReply({
+  db,
+  userMessage,
+  history = [],
+  questionContext = null,
+  imageUrl = '',
+  isManager = false
+}) {
   const cfg = getAiConfig(db);
-  const imageAttachment = questionContext?.image_url
-    ? loadQuestionImageAttachment(questionContext.image_url)
+  const effectiveImageUrl = imageUrl || questionContext?.image_url || '';
+  const imageAttachment = effectiveImageUrl
+    ? loadQuestionImageAttachment(effectiveImageUrl)
     : null;
   const systemPrompt = buildSystemPrompt(questionContext, imageAttachment);
 
@@ -819,6 +857,7 @@ export async function generateAiReply({ db, userMessage, history = [], questionC
       systemPrompt,
       history,
       userMessage,
+      imageAttachment,
       questionContext
     });
   }
@@ -830,7 +869,9 @@ export async function generateAiReply({ db, userMessage, history = [], questionC
   const content = buildOnlineSearchReply({
     userMessage,
     questionContext,
-    sources
+    sources,
+    imageAttachment,
+    isManager
   });
 
   return {

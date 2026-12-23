@@ -108,6 +108,7 @@ CREATE TABLE IF NOT EXISTS ai_chat_messages (
   session_id INTEGER NOT NULL REFERENCES ai_chat_sessions(id) ON DELETE CASCADE,
   role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
   content TEXT NOT NULL,
+  image_url TEXT NOT NULL DEFAULT '',
   sources_json TEXT NOT NULL DEFAULT '[]',
   provider_used TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (datetime('now'))

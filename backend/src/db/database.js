@@ -82,6 +82,12 @@ export function initDatabase() {
     db.exec("ALTER TABLE attempts ADD COLUMN violation_note TEXT NOT NULL DEFAULT ''");
   }
 
+  // Idempotent migration: image_url on AI chat messages
+  const aiMsgCols = db.prepare('PRAGMA table_info(ai_chat_messages)').all();
+  if (!aiMsgCols.some((c) => c.name === 'image_url')) {
+    db.exec("ALTER TABLE ai_chat_messages ADD COLUMN image_url TEXT NOT NULL DEFAULT ''");
+  }
+
   // Ensure default global security settings exist
   const ensureSetting = db.prepare(
     'INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)'
