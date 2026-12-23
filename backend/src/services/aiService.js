@@ -48,6 +48,11 @@ export function maskApiKey(key) {
   return `${trimmed.slice(0, 4)}...${trimmed.slice(-4)}`;
 }
 
+function isGeminiKey(key) {
+  const k = String(key || '').trim();
+  return k.startsWith('AIza') || k.startsWith('AQ.');
+}
+
 export function resolveEffectiveProvider(provider, apiKey, envKeyType = '') {
   const normalized = String(provider || 'auto').trim().toLowerCase();
   if (normalized === 'online_search') return 'online_search';
@@ -55,7 +60,7 @@ export function resolveEffectiveProvider(provider, apiKey, envKeyType = '') {
   if (normalized === 'openai' && apiKey) return 'openai';
   if (normalized === 'auto') {
     if (apiKey) {
-      if (apiKey.startsWith('AIza') || envKeyType === 'gemini') return 'gemini';
+      if (isGeminiKey(apiKey) || envKeyType === 'gemini') return 'gemini';
       return 'openai';
     }
     return 'online_search';
@@ -86,7 +91,7 @@ export function getAiConfig(db) {
       apiKeySource = 'env';
     } else if (envGenericKey) {
       apiKey = envGenericKey;
-      envKeyType = envGenericKey.startsWith('AIza') ? 'gemini' : 'openai';
+      envKeyType = isGeminiKey(envGenericKey) ? 'gemini' : 'openai';
       apiKeySource = 'env';
     }
   }
@@ -138,7 +143,7 @@ export function getPublicAiStatus(db) {
     model:
       cfg.model ||
       (cfg.effectiveProvider === 'gemini'
-        ? 'gemini-2.5-flash'
+        ? 'gemini-3-flash-preview'
         : cfg.effectiveProvider === 'openai'
           ? 'gpt-4o-mini'
           : '')
@@ -489,9 +494,10 @@ async function callGemini({
 }) {
   const candidateModels = [...new Set([
     String(model || '').trim(),
-    'gemini-2.5-flash',
-    'gemini-2.0-flash',
-    'gemini-2.0-flash-lite'
+    'gemini-3-flash-preview',
+    'gemini-3.5-flash-lite',
+    'gemini-3.1-flash-lite',
+    'gemini-flash-latest'
   ].filter(Boolean))];
 
   const contents = [];
@@ -553,37 +559,44 @@ async function callGemini({
     }
 
     let fallbackSources = null;
-    if (!res.ok && res.status === 400 && webSearch) {
+    if (!res.ok && (res.status === 400 || res.status === 403 || res.status === 429) && webSearch) {
       const errBody = await res.text().catch(() => '');
       const lowerBody = errBody.toLowerCase();
       // If key itself is invalid, fail immediately
       if (lowerBody.includes('api_key_invalid') || lowerBody.includes('api key not valid')) {
         throw new Error(translateApiError(res.status, errBody, 'gemini'));
       }
-      // Retry without google_search tool if model doesn't support grounding tool
+      // Retry the same model without google_search tool using live Wikipedia / DuckDuckGo grounding
       fallbackSources = await searchForQuestionContext(questionContext, userMessage);
       const refText = fallbackSources.length > 0
-        ? `\n\n--- ONLAYN MANBALAR ---\n${fallbackSources
+        ? `\n\n--- ONLAYN MANBALAR (Tekshirish uchun) ---\n${fallbackSources
             .map((s, i) => `${i + 1}. ${s.title}: ${s.snippet} (${s.url})`)
             .join('\n')}`
         : '';
 
-      res = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey
-        },
-        body: JSON.stringify(buildPayload(false, refText)),
-        signal: AbortSignal.timeout(25000)
-      });
+      try {
+        res = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey
+          },
+          body: JSON.stringify(buildPayload(false, refText)),
+          signal: AbortSignal.timeout(25000)
+        });
+      } catch (netErr) {
+        if (netErr?.name === 'TimeoutError' || netErr?.name === 'AbortError') {
+          throw new Error("AI serveri bilan bog'lanish vaqti tugadi. Qayta urinib ko'ring.");
+        }
+        throw new Error(`AI serveriga ulanib bo'lmadi: ${netErr.message}`);
+      }
     }
 
     if (!res.ok) {
       lastStatus = res.status;
       lastErrText = await res.text().catch(() => '');
-      // Fall back to next Gemini model only for model-not-found or rate-limit
-      if (res.status === 404 || res.status === 429) {
+      // Fall back to next Gemini model for model-not-found, rate-limit, or temporary overload
+      if (res.status === 404 || res.status === 429 || res.status === 503) {
         continue;
       }
       throw new Error(translateApiError(res.status, lastErrText, 'gemini'));

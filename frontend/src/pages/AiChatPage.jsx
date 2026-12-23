@@ -45,9 +45,9 @@ const PROVIDER_PRESETS = [
     id: 'gemini',
     label: 'Google Gemini',
     badge: 'Tavsiya · Bepul',
-    desc: 'Google Search grounding + rasmli savollar tahlili',
+    desc: 'Google Search / Wikipedia grounding + rasmli savollar tahlili',
     provider: 'gemini',
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3-flash-preview',
     base_url: '',
     web_search: true
   },
@@ -532,8 +532,8 @@ export default function AiChatPage({ inAdmin = false }) {
                     <ol>
                       <li>Google AI Studio sahifasiga Google hisobingiz bilan kiring.</li>
                       <li>
-                        <strong>Create API key</strong> tugmasini bosib <code>AIza...</code> kalitni
-                        nusxalang.
+                        <strong>Create API key</strong> tugmasini bosib <code>AIza...</code> yoki{' '}
+                        <code>AQ....</code> kalitni nusxalang.
                       </li>
                       <li>
                         Kalitni pastdagi <strong>API Kalit</strong> maydoniga qo'yib,{' '}
@@ -641,7 +641,7 @@ export default function AiChatPage({ inAdmin = false }) {
                     placeholder={
                       settingsForm.provider === 'openai'
                         ? 'gpt-4o-mini yoki llama-3.3-70b-versatile'
-                        : 'gemini-2.5-flash (avtomatik zaxira bilan)'
+                        : 'gemini-3-flash-preview (avtomatik zaxira bilan)'
                     }
                     value={settingsForm.model}
                     onChange={(e) =>
@@ -669,7 +669,7 @@ export default function AiChatPage({ inAdmin = false }) {
                       placeholder={
                         settingsForm.has_api_key
                           ? 'Yangi kalit kiritsangiz almashtiriladi'
-                          : 'AIza... (Gemini) yoki gsk_... / sk-...'
+                          : 'AIza... yoki AQ.... (Gemini) / gsk_... / sk-...'
                       }
                       value={settingsForm.api_key}
                       onChange={(e) =>
