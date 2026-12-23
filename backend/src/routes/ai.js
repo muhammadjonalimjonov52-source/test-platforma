@@ -39,6 +39,70 @@ function buildSessionTitle(text, questionContext) {
   return cleaned.length > 70 ? `${cleaned.slice(0, 67)}...` : cleaned;
 }
 
+function resolveQuestionContext(db, attemptId, questionId, user) {
+  const isManager = user.role === 'superadmin' || user.role === 'admin';
+  const attempt = db
+    .prepare(
+      `SELECT a.id, a.user_id, a.test_id, t.title AS test_title
+       FROM attempts a
+       JOIN tests t ON t.id = a.test_id
+       WHERE a.id = ?`
+    )
+    .get(attemptId);
+
+  if (!attempt) {
+    return { error: 'Test natijasi topilmadi', status: 404 };
+  }
+  if (Number(attempt.user_id) !== Number(user.id) && !isManager) {
+    return { error: "Bu test natijasiga kirish huquqingiz yo'q", status: 403 };
+  }
+
+  const question = db
+    .prepare(
+      `SELECT id, question_text, code_snippet, image_url, explanation
+       FROM questions
+       WHERE id = ? AND test_id = ?`
+    )
+    .get(questionId, attempt.test_id);
+
+  if (!question) {
+    return { error: 'Savol topilmadi', status: 404 };
+  }
+
+  const options = db
+    .prepare(
+      'SELECT id, label, option_text, is_correct FROM options WHERE question_id = ? ORDER BY id ASC'
+    )
+    .all(question.id)
+    .map((o) => ({
+      id: o.id,
+      label: o.label,
+      option_text: o.option_text,
+      is_correct: Number(o.is_correct) === 1
+    }));
+
+  const answerRow = db
+    .prepare(
+      'SELECT selected_option_id FROM attempt_answers WHERE attempt_id = ? AND question_id = ? LIMIT 1'
+    )
+    .get(attempt.id, question.id);
+
+  return {
+    context: {
+      attempt_id: attempt.id,
+      question_id: question.id,
+      test_id: attempt.test_id,
+      test_title: attempt.test_title,
+      question_text: question.question_text,
+      code_snippet: question.code_snippet || '',
+      image_url: question.image_url || '',
+      explanation: question.explanation || '',
+      options,
+      selected_option_id: answerRow?.selected_option_id ?? null
+    }
+  };
+}
+
 router.get('/status', (_req, res) => {
   const db = getDb();
   return res.json(getPublicAiStatus(db));
@@ -81,7 +145,15 @@ router.get('/sessions/:id', (req, res) => {
     .all(id)
     .map(mapMessage);
 
-  return res.json({ session, messages });
+  let questionContext = null;
+  if (session.attempt_id && session.question_id) {
+    const resolved = resolveQuestionContext(db, session.attempt_id, session.question_id, req.user);
+    if (resolved.context) {
+      questionContext = resolved.context;
+    }
+  }
+
+  return res.json({ session, messages, question_context: questionContext });
 });
 
 router.delete('/sessions/:id', (req, res) => {
@@ -129,66 +201,16 @@ router.post('/chat', async (req, res) => {
     }
   }
 
-  // Resolve disputed question context (either from request or existing dispute session)
   const effectiveAttemptId = rawAttemptId || session?.attempt_id || null;
   const effectiveQuestionId = rawQuestionId || session?.question_id || null;
   let questionContext = null;
 
   if (effectiveAttemptId && effectiveQuestionId) {
-    const attempt = db
-      .prepare(
-        `SELECT a.id, a.user_id, a.test_id, t.title AS test_title
-         FROM attempts a
-         JOIN tests t ON t.id = a.test_id
-         WHERE a.id = ?`
-      )
-      .get(effectiveAttemptId);
-
-    if (!attempt) {
-      return res.status(404).json({ error: 'Test natijasi topilmadi' });
+    const resolved = resolveQuestionContext(db, effectiveAttemptId, effectiveQuestionId, req.user);
+    if (resolved.error) {
+      return res.status(resolved.status).json({ error: resolved.error });
     }
-    if (Number(attempt.user_id) !== Number(req.user.id) && !isManager) {
-      return res.status(403).json({ error: "Bu test natijasiga kirish huquqingiz yo'q" });
-    }
-
-    const question = db
-      .prepare(
-        `SELECT id, question_text, code_snippet, explanation
-         FROM questions
-         WHERE id = ? AND test_id = ?`
-      )
-      .get(effectiveQuestionId, attempt.test_id);
-
-    if (!question) {
-      return res.status(404).json({ error: 'Savol topilmadi' });
-    }
-
-    const options = db
-      .prepare('SELECT id, label, option_text, is_correct FROM options WHERE question_id = ? ORDER BY id ASC')
-      .all(question.id)
-      .map((o) => ({
-        id: o.id,
-        label: o.label,
-        option_text: o.option_text,
-        is_correct: Number(o.is_correct) === 1
-      }));
-
-    const answerRow = db
-      .prepare(
-        'SELECT selected_option_id FROM attempt_answers WHERE attempt_id = ? AND question_id = ? LIMIT 1'
-      )
-      .get(attempt.id, question.id);
-
-    questionContext = {
-      attempt_id: attempt.id,
-      question_id: question.id,
-      test_title: attempt.test_title,
-      question_text: question.question_text,
-      code_snippet: question.code_snippet || '',
-      explanation: question.explanation || '',
-      options,
-      selected_option_id: answerRow?.selected_option_id ?? null
-    };
+    questionContext = resolved.context;
   }
 
   if (!message) {
@@ -200,7 +222,6 @@ router.post('/chat', async (req, res) => {
     }
   }
 
-  // Create session if not provided
   if (!session) {
     const contextType = questionContext ? 'dispute' : 'general';
     const title = buildSessionTitle(message, questionContext);
@@ -239,7 +260,7 @@ router.post('/chat', async (req, res) => {
     });
   } catch (err) {
     return res.status(502).json({
-      error: `AI javobini olishda xatolik: ${err.message}`
+      error: err.message || 'AI javobini olishda xatolik yuz berdi'
     });
   }
 
@@ -276,7 +297,8 @@ router.post('/chat', async (req, res) => {
     return {
       session: updatedSession,
       user_message: mapMessage(userMsg),
-      assistant_message: mapMessage(assistantMsg)
+      assistant_message: mapMessage(assistantMsg),
+      question_context: questionContext
     };
   });
 
@@ -334,6 +356,7 @@ router.post('/settings/test', requireRole('superadmin', 'admin'), async (_req, r
     return res.json({
       ok: true,
       provider_used: result.provider_used,
+      model_used: result.model_used || '',
       preview: result.content.slice(0, 260),
       sources_count: Array.isArray(result.sources) ? result.sources.length : 0
     });

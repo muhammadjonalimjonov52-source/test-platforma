@@ -1,3 +1,7 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { config } from '../config/env.js';
+
 const AI_SETTING_KEYS = [
   'ai_enabled',
   'ai_provider',
@@ -8,6 +12,14 @@ const AI_SETTING_KEYS = [
 ];
 
 const USER_AGENT = 'TestPlatformaAI/1.0 (+https://test-platforma.local)';
+
+const MIME_BY_EXT = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif'
+};
 
 const FILLER_WORDS = new Set([
   'qaysi', 'qanday', 'qachon', 'qayerda', 'kim', 'nima', 'nega', 'necha', 'nechta',
@@ -151,7 +163,7 @@ export function getAdminAiSettings(db) {
 }
 
 function normalizeSearchQuery(rawText) {
-  let text = String(rawText || '')
+  const text = String(rawText || '')
     .replace(/\u2018|\u2019|\u02bc|\u02bb|`|\u0027/g, "'")
     .replace(/^\s*\d{1,3}(?:-[ab])?[.)]\s*/i, '')
     .replace(/\(\s*\d+\s*[–-]\s*\d+[^)]*\)/gi, ' ')
@@ -173,6 +185,51 @@ function normalizeSearchQuery(rawText) {
   return candidate.slice(0, 120);
 }
 
+function loadQuestionImageAttachment(imageUrl) {
+  const raw = String(imageUrl || '').trim();
+  if (!raw.startsWith('/uploads/')) return null;
+
+  try {
+    const uploadsRoot = path.resolve(config.uploadsDir);
+    const relativePath = raw.replace(/^\/uploads\/+/, '');
+    const resolved = path.resolve(uploadsRoot, relativePath);
+    if (!resolved.startsWith(uploadsRoot + path.sep) && resolved !== uploadsRoot) {
+      return null;
+    }
+    if (!fs.existsSync(resolved)) return null;
+
+    const ext = path.extname(resolved).toLowerCase();
+    const stat = fs.statSync(resolved);
+    if (ext === '.svg') {
+      if (stat.size > 512 * 1024) return null;
+      const svgContent = fs.readFileSync(resolved, 'utf8');
+      const texts = [];
+      const textRegex = /<text\b[^>]*>([\s\S]*?)<\/text>/gi;
+      let m;
+      while ((m = textRegex.exec(svgContent)) !== null) {
+        const cleaned = m[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+        if (cleaned) texts.push(cleaned);
+      }
+      if (texts.length === 0) return null;
+      return {
+        kind: 'svg_text',
+        text: texts.join(' | ').slice(0, 1200)
+      };
+    }
+
+    const mimeType = MIME_BY_EXT[ext];
+    if (!mimeType || stat.size > 4 * 1024 * 1024) return null;
+    const base64 = fs.readFileSync(resolved).toString('base64');
+    return {
+      kind: 'inline_data',
+      mime_type: mimeType,
+      data: base64
+    };
+  } catch {
+    return null;
+  }
+}
+
 async function fetchWikipediaResults(lang, query, limit = 3) {
   const q = String(query || '').trim();
   if (!q) return [];
@@ -190,7 +247,7 @@ async function fetchWikipediaResults(lang, query, limit = 3) {
   if (hits.length === 0) return [];
 
   const pageIds = hits.map((h) => h.pageid).filter(Boolean).join('|');
-  let extractsById = new Map();
+  const extractsById = new Map();
 
   if (pageIds) {
     try {
@@ -321,7 +378,33 @@ export async function searchOnlineSources(rawQuery) {
   return results;
 }
 
-function formatQuestionContextBlock(ctx) {
+async function searchForQuestionContext(questionContext, fallbackQuery = '') {
+  if (!questionContext) {
+    return searchOnlineSources(fallbackQuery);
+  }
+
+  const correctOptionText =
+    questionContext.options?.find((o) => o.is_correct)?.option_text || '';
+
+  const [qSources, optSources] = await Promise.all([
+    searchOnlineSources(questionContext.question_text),
+    correctOptionText.trim().length >= 3
+      ? searchOnlineSources(correctOptionText)
+      : Promise.resolve([])
+  ]);
+
+  const merged = [];
+  const seen = new Set();
+  for (const s of [...optSources, ...qSources]) {
+    if (!s?.url || seen.has(s.url)) continue;
+    seen.add(s.url);
+    merged.push(s);
+    if (merged.length >= 4) break;
+  }
+  return merged;
+}
+
+function formatQuestionContextBlock(ctx, imageAttachment = null) {
   if (!ctx) return '';
   const lines = [
     `Test nomi: ${ctx.test_title || 'Test'}`,
@@ -330,12 +413,15 @@ function formatQuestionContextBlock(ctx) {
   if (ctx.code_snippet) {
     lines.push(`Kod / matn:\n${ctx.code_snippet}`);
   }
+  if (imageAttachment?.kind === 'svg_text') {
+    lines.push(`Savol chizmasi / xarita yozuvlari (SVG):\n${imageAttachment.text}`);
+  }
   lines.push('Variantlar:');
   for (const opt of ctx.options || []) {
     const tags = [];
-    if (opt.is_correct) tags.push('platforma belgilagan to\'g\'ri javob');
+    if (opt.is_correct) tags.push("platforma belgilagan to'g'ri javob");
     if (ctx.selected_option_id && Number(opt.id) === Number(ctx.selected_option_id)) {
-      tags.push('o\'quvchi tanlagan javob');
+      tags.push("o'quvchi tanlagan javob");
     }
     const suffix = tags.length ? ` [${tags.join(', ')}]` : '';
     lines.push(`${opt.label}) ${opt.option_text}${suffix}`);
@@ -346,29 +432,67 @@ function formatQuestionContextBlock(ctx) {
   return lines.join('\n');
 }
 
-function buildSystemPrompt(questionContext) {
+function buildSystemPrompt(questionContext, imageAttachment = null) {
   const base = [
-    "Siz O'zbekiston ta'lim va test platformasining aqlli AI Yordamchisisiz.",
-    "Foydalanuvchilarga doimo aniq, xolis, tushunarli va faktlarga asoslangan javobni o'zbek tilida bering."
+    "Siz O'zbekiston ta'lim va test platformasining yuqori malakali AI Yordamchisisiz.",
+    "Foydalanuvchilarga doimo aniq, xolis, tushunarli va faktlarga asoslangan javobni o'zbek tilida bering.",
+    "Hech qachon tasdiqlanmagan taxminni fakt deb yozmang; agar ma'lumot bahsli bo'lsa, buni ochiq ayting."
   ];
   if (questionContext) {
     base.push(
-      "Quyidagi test savoli bahsli deb yuborildi. Vazifangiz:",
-      "1) Savolni onlayn bilim va manbalar asosida xolis tekshiring.",
-      "2) Qaysi variant HAQIQATAN to'g'ri ekanini va nima uchun shundayligini aniq tushuntiring.",
-      "3) Qolgan variantlar nima uchun noto'g'ri ekanini qisqa ko'rsating.",
-      "4) Agar platforma belgilagan javob kaliti bahsli yoki xato ko'rinsa, buni ochiq va halol ta'kidlang.",
-      "",
-      "--- SAVOL KONTEKSTI ---",
-      formatQuestionContextBlock(questionContext)
+      '',
+      "Quyidagi test savoli foydalanuvchi tomonidan bahsli deb yuborildi. Javobingizni aynan shu tuzilmada bering:",
+      "**Xulosa (To'g'ri javob):** <haqiqatan to'g'ri variant harfi va matni>",
+      "**Platforma kaliti tekshiruvi:** <Tasdiqlandi | Bahsli | Xatolik ehtimoli bor — qisqa asos>",
+      "**Batafsil ilmiy/tarixiy tahlil:** <sanalar, faktlar va onlayn manbalar asosida aniq izoh>",
+      "**Boshqa variantlar nima uchun noto'g'ri:** <qisqa tahlil>",
+      '',
+      '--- SAVOL KONTEKSTI ---',
+      formatQuestionContextBlock(questionContext, imageAttachment)
     );
   }
   return base.join('\n');
 }
 
-async function callGemini({ apiKey, model, webSearch, systemPrompt, history, userMessage }) {
-  const targetModel = model || 'gemini-2.5-flash';
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent`;
+function translateApiError(status, errText = '', provider = 'gemini') {
+  const lower = String(errText || '').toLowerCase();
+  if (
+    status === 401 ||
+    status === 403 ||
+    lower.includes('api_key_invalid') ||
+    lower.includes('api key not valid') ||
+    lower.includes('invalid api key') ||
+    lower.includes('incorrect api key')
+  ) {
+    return provider === 'gemini'
+      ? "API kalit noto'g'ri yoki ruxsat etilmagan. Google AI Studio'dan olingan faol kalitni tekshiring."
+      : "API kalit noto'g'ri yoki ruxsat etilmagan. Provayder panelingizdagi kalitni tekshiring.";
+  }
+  if (status === 429 || lower.includes('quota') || lower.includes('rate limit')) {
+    return "AI so'rovlar limiti (kvota) vaqtincha to'ldi. Birozdan so'ng qayta urinib ko'ring.";
+  }
+  if (status === 404) {
+    return 'Tanlangan AI modeli topilmadi yoki hozircha mavjud emas.';
+  }
+  return `AI API xatosi (${status}): ${String(errText || '').slice(0, 200)}`;
+}
+
+async function callGemini({
+  apiKey,
+  model,
+  webSearch,
+  systemPrompt,
+  history,
+  userMessage,
+  imageAttachment,
+  questionContext
+}) {
+  const candidateModels = [...new Set([
+    String(model || '').trim(),
+    'gemini-2.5-flash',
+    'gemini-2.0-flash',
+    'gemini-2.0-flash-lite'
+  ].filter(Boolean))];
 
   const contents = [];
   for (const msg of history || []) {
@@ -377,96 +501,147 @@ async function callGemini({ apiKey, model, webSearch, systemPrompt, history, use
       parts: [{ text: String(msg.content || '') }]
     });
   }
-  contents.push({
-    role: 'user',
-    parts: [{ text: String(userMessage || '') }]
-  });
 
-  const payload = {
-    systemInstruction: { parts: [{ text: systemPrompt }] },
-    contents,
-    generationConfig: {
-      temperature: 0.3,
-      maxOutputTokens: 1500
-    }
-  };
-  if (webSearch) {
-    payload.tools = [{ google_search: {} }];
-  }
-
-  let res = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': apiKey
-    },
-    body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(25000)
-  });
-
-  let usedFallbackSearch = false;
-  if (!res.ok && res.status === 400 && webSearch) {
-    // Retry without google_search tool if model doesn't support it
-    delete payload.tools;
-    const wikiSources = await searchOnlineSources(userMessage);
-    if (wikiSources.length > 0) {
-      const refText = wikiSources
-        .map((s, i) => `${i + 1}. ${s.title}: ${s.snippet} (${s.url})`)
-        .join('\n');
-      payload.systemInstruction.parts[0].text += `\n\n--- ONLAYN MANBALAR ---\n${refText}`;
-    }
-    res = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': apiKey
-      },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(25000)
+  const userParts = [{ text: String(userMessage || '') }];
+  if (imageAttachment?.kind === 'inline_data') {
+    userParts.push({
+      inline_data: {
+        mime_type: imageAttachment.mime_type,
+        data: imageAttachment.data
+      }
     });
-    usedFallbackSearch = wikiSources;
   }
+  contents.push({ role: 'user', parts: userParts });
 
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    throw new Error(`Gemini API xatosi (${res.status}): ${errText.slice(0, 260)}`);
-  }
+  let lastStatus = 0;
+  let lastErrText = '';
 
-  const data = await res.json();
-  const candidate = data?.candidates?.[0];
-  const parts = candidate?.content?.parts || [];
-  const content = parts.map((p) => p.text || '').join('').trim();
-  if (!content) {
-    throw new Error('Gemini API bo\'sh javob qaytardi');
-  }
+  for (const targetModel of candidateModels) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent`;
 
-  const sources = [];
-  const seen = new Set();
-  const chunks = candidate?.groundingMetadata?.groundingChunks || [];
-  for (const ch of chunks) {
-    const web = ch?.web;
-    if (web?.uri && /^https?:\/\//i.test(web.uri) && !seen.has(web.uri)) {
-      seen.add(web.uri);
-      sources.push({
-        title: String(web.title || web.uri).slice(0, 140),
-        url: web.uri,
-        snippet: ''
+    const buildPayload = (useTools, extraSystem = '') => {
+      const payload = {
+        systemInstruction: { parts: [{ text: systemPrompt + extraSystem }] },
+        contents,
+        generationConfig: {
+          temperature: 0.25,
+          maxOutputTokens: 1600
+        }
+      };
+      if (useTools) {
+        payload.tools = [{ google_search: {} }];
+      }
+      return payload;
+    };
+
+    let res;
+    try {
+      res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey
+        },
+        body: JSON.stringify(buildPayload(webSearch)),
+        signal: AbortSignal.timeout(25000)
+      });
+    } catch (netErr) {
+      if (netErr?.name === 'TimeoutError' || netErr?.name === 'AbortError') {
+        throw new Error("AI serveri bilan bog'lanish vaqti tugadi. Qayta urinib ko'ring.");
+      }
+      throw new Error(`AI serveriga ulanib bo'lmadi: ${netErr.message}`);
+    }
+
+    let fallbackSources = null;
+    if (!res.ok && res.status === 400 && webSearch) {
+      const errBody = await res.text().catch(() => '');
+      const lowerBody = errBody.toLowerCase();
+      // If key itself is invalid, fail immediately
+      if (lowerBody.includes('api_key_invalid') || lowerBody.includes('api key not valid')) {
+        throw new Error(translateApiError(res.status, errBody, 'gemini'));
+      }
+      // Retry without google_search tool if model doesn't support grounding tool
+      fallbackSources = await searchForQuestionContext(questionContext, userMessage);
+      const refText = fallbackSources.length > 0
+        ? `\n\n--- ONLAYN MANBALAR ---\n${fallbackSources
+            .map((s, i) => `${i + 1}. ${s.title}: ${s.snippet} (${s.url})`)
+            .join('\n')}`
+        : '';
+
+      res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey
+        },
+        body: JSON.stringify(buildPayload(false, refText)),
+        signal: AbortSignal.timeout(25000)
       });
     }
+
+    if (!res.ok) {
+      lastStatus = res.status;
+      lastErrText = await res.text().catch(() => '');
+      // Fall back to next Gemini model only for model-not-found or rate-limit
+      if (res.status === 404 || res.status === 429) {
+        continue;
+      }
+      throw new Error(translateApiError(res.status, lastErrText, 'gemini'));
+    }
+
+    const data = await res.json();
+    const candidate = data?.candidates?.[0];
+    const parts = candidate?.content?.parts || [];
+    const content = parts.map((p) => p.text || '').join('').trim();
+    if (!content) {
+      continue;
+    }
+
+    const sources = [];
+    const seen = new Set();
+    const chunks = candidate?.groundingMetadata?.groundingChunks || [];
+    for (const ch of chunks) {
+      const web = ch?.web;
+      if (web?.uri && /^https?:\/\//i.test(web.uri) && !seen.has(web.uri)) {
+        seen.add(web.uri);
+        sources.push({
+          title: String(web.title || web.uri).slice(0, 140),
+          url: web.uri,
+          snippet: ''
+        });
+      }
+    }
+
+    if (sources.length === 0 && Array.isArray(fallbackSources)) {
+      sources.push(...fallbackSources);
+    }
+
+    const searchQueries = Array.isArray(candidate?.groundingMetadata?.webSearchQueries)
+      ? candidate.groundingMetadata.webSearchQueries.slice(0, 4)
+      : [];
+
+    return {
+      content,
+      sources: sources.slice(0, 6),
+      search_queries: searchQueries,
+      provider_used: sources.length > 0 && webSearch ? 'gemini+search' : 'gemini',
+      model_used: targetModel
+    };
   }
 
-  if (sources.length === 0 && Array.isArray(usedFallbackSearch)) {
-    sources.push(...usedFallbackSearch);
-  }
-
-  return {
-    content,
-    sources: sources.slice(0, 6),
-    provider_used: sources.length > 0 && webSearch ? 'gemini+search' : 'gemini'
-  };
+  throw new Error(translateApiError(lastStatus || 502, lastErrText, 'gemini'));
 }
 
-async function callOpenAiCompatible({ apiKey, model, baseUrl, webSearch, systemPrompt, history, userMessage, searchSeed }) {
+async function callOpenAiCompatible({
+  apiKey,
+  model,
+  baseUrl,
+  webSearch,
+  systemPrompt,
+  history,
+  userMessage,
+  questionContext
+}) {
   const cleanBase = (baseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '');
   const endpoint = `${cleanBase}/chat/completions`;
   const targetModel = model || 'gpt-4o-mini';
@@ -474,7 +649,7 @@ async function callOpenAiCompatible({ apiKey, model, baseUrl, webSearch, systemP
   let sources = [];
   let effectiveSystem = systemPrompt;
   if (webSearch) {
-    sources = await searchOnlineSources(searchSeed || userMessage);
+    sources = await searchForQuestionContext(questionContext, userMessage);
     if (sources.length > 0) {
       const refText = sources
         .map((s, i) => `${i + 1}. ${s.title}\n   Mazmuni: ${s.snippet}\n   Havola: ${s.url}`)
@@ -492,36 +667,46 @@ async function callOpenAiCompatible({ apiKey, model, baseUrl, webSearch, systemP
   }
   messages.push({ role: 'user', content: String(userMessage || '') });
 
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`
-    },
-    body: JSON.stringify({
-      model: targetModel,
-      messages,
-      temperature: 0.3,
-      max_tokens: 1400
-    }),
-    signal: AbortSignal.timeout(25000)
-  });
+  let res;
+  try {
+    res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`
+      },
+      body: JSON.stringify({
+        model: targetModel,
+        messages,
+        temperature: 0.25,
+        max_tokens: 1500
+      }),
+      signal: AbortSignal.timeout(25000)
+    });
+  } catch (netErr) {
+    if (netErr?.name === 'TimeoutError' || netErr?.name === 'AbortError') {
+      throw new Error("AI serveri bilan bog'lanish vaqti tugadi. Qayta urinib ko'ring.");
+    }
+    throw new Error(`AI serveriga ulanib bo'lmadi: ${netErr.message}`);
+  }
 
   if (!res.ok) {
     const errText = await res.text().catch(() => '');
-    throw new Error(`AI API xatosi (${res.status}): ${errText.slice(0, 260)}`);
+    throw new Error(translateApiError(res.status, errText, 'openai'));
   }
 
   const data = await res.json();
   const content = String(data?.choices?.[0]?.message?.content || '').trim();
   if (!content) {
-    throw new Error('AI API bo\'sh javob qaytardi');
+    throw new Error("AI API bo'sh javob qaytardi");
   }
 
   return {
     content,
     sources,
-    provider_used: sources.length > 0 ? 'openai+search' : 'openai'
+    search_queries: [],
+    provider_used: sources.length > 0 ? 'openai+search' : 'openai',
+    model_used: targetModel
   };
 }
 
@@ -533,14 +718,16 @@ function buildOnlineSearchReply({ userMessage, questionContext, sources }) {
     const selectedOpt = (questionContext.options || []).find(
       (o) => Number(o.id) === Number(questionContext.selected_option_id)
     );
-    const userWasCorrect = Boolean(selectedOpt && correctOpt && Number(selectedOpt.id) === Number(correctOpt.id));
+    const userWasCorrect = Boolean(
+      selectedOpt && correctOpt && Number(selectedOpt.id) === Number(correctOpt.id)
+    );
 
-    lines.push('**Bahsli savol bo\'yicha onlayn tekshiruv**');
+    lines.push("**Bahsli savol bo'yicha onlayn tekshiruv**");
     lines.push('');
     lines.push(
       correctOpt
-        ? `**Platforma belgilagan to'g'ri javob:** ${correctOpt.label}) ${correctOpt.option_text}`
-        : '**Platforma belgilagan to\'g\'ri javob:** ko\'rsatilmagan'
+        ? `**Xulosa (Platforma kaliti):** ${correctOpt.label}) ${correctOpt.option_text}`
+        : "**Xulosa (Platforma kaliti):** ko'rsatilmagan"
     );
     if (selectedOpt) {
       lines.push(
@@ -554,7 +741,7 @@ function buildOnlineSearchReply({ userMessage, questionContext, sources }) {
 
     lines.push('');
     if (sources.length > 0) {
-      lines.push('**Onlayn manbalardan topilgan ma\'lumotlar:**');
+      lines.push("**Onlayn manbalardan topilgan ma'lumotlar:**");
       const correctTokens = normalizeSearchQuery(correctOpt?.option_text || '')
         .toLowerCase()
         .split(' ')
@@ -566,38 +753,38 @@ function buildOnlineSearchReply({ userMessage, questionContext, sources }) {
         if (correctTokens.some((tok) => snippetLower.includes(tok))) {
           matchedText = true;
         }
-        lines.push(`- **${s.title}:** ${s.snippet || 'Havolani ochib batafsil o\'qishingiz mumkin.'}`);
+        lines.push(`- **${s.title}:** ${s.snippet || "Havolani ochib batafsil o'qishingiz mumkin."}`);
       }
 
       lines.push('');
       lines.push(
         matchedText
-          ? '**Dastlabki solishtirish:** Onlayn manbalardagi matnlarda belgilangan javobga oid kalit tushunchalar uchraydi — yuqoridagi havolalar orqali asl manbani ham tekshirib ko\'ring.'
-          : '**Eslatma:** Yuqoridagi manbalar mavzu bo\'yicha umumiy ma\'lumot beradi. Agar fakt hali ham bahsli bo\'lsa, Admin panelga murojaat qiling yoki havolalarni ochib solishtiring.'
+          ? "**Platforma kaliti tekshiruvi:** Onlayn manbalardagi matnlarda belgilangan javobga oid kalit tushunchalar uchraydi — yuqoridagi havolalar orqali asl manbani ham solishtirib ko'ring."
+          : "**Platforma kaliti tekshiruvi:** Yuqoridagi manbalar mavzu bo'yicha umumiy ma'lumot beradi. Bahsli holatda havolalarni ochib tekshiring yoki administratorga murojaat qiling."
       );
     } else {
-      lines.push('Hozircha bu savol bo\'yicha onlayn ensiklopediyalardan bevosita maqola topilmadi.');
+      lines.push("Hozircha bu savol bo'yicha onlayn ensiklopediyalardan bevosita maqola topilmadi.");
     }
   } else {
     lines.push(`**So'rov:** ${userMessage}`);
     lines.push('');
     if (sources.length > 0) {
-      lines.push('**Onlayn manbalardan topilgan ma\'lumotlar:**');
+      lines.push("**Onlayn manbalardan topilgan ma'lumotlar:**");
       for (const s of sources) {
-        lines.push(`- **${s.title}:** ${s.snippet || 'Havolani ochib batafsil o\'qishingiz mumkin.'}`);
+        lines.push(`- **${s.title}:** ${s.snippet || "Havolani ochib batafsil o'qishingiz mumkin."}`);
       }
       lines.push('');
-      lines.push('To\'liq maqolalarni pastdagi **"Onlayn manbalar"** tugmalari orqali ochishingiz mumkin.');
+      lines.push("To'liq maqolalarni pastdagi **\"Onlayn manbalar\"** tugmalari orqali ochishingiz mumkin.");
     } else {
       lines.push(
-        'Afsuski, bu so\'rov bo\'yicha Wikipedia / ochiq manbalardan aniq maqola topilmadi. Savolni qisqaroq va asosiy atama bilan yozib ko\'ring (masalan: *"Gandimiyon shartnomasi"*, *"Amir Temur"*, *"Puni urushlari"*).'
+        "Afsuski, bu so'rov bo'yicha Wikipedia / ochiq manbalardan aniq maqola topilmadi. Savolni qisqaroq va asosiy atama bilan yozib ko'ring (masalan: *\"Gandimiyon shartnomasi\"*, *\"Amir Temur\"*, *\"Puni urushlari\"*)."
       );
     }
   }
 
   lines.push('');
   lines.push(
-    '> **Maslahat:** Admin panel → **AI Yordamchi → AI Sozlamalari** bo\'limida bepul Google Gemini API kalitini ulasangiz, to\'liq suhbatdosh AI + Google Search tekshiruvi ishga tushadi.'
+    "> **Maslahat:** Admin panel → **AI Yordamchi → AI Sozlamalari** bo'limida bepul Google Gemini API kalitini ulasangiz, to'liq suhbatdosh AI + Google Search tekshiruvi va rasmli savollar tahlili ishga tushadi."
   );
 
   return lines.join('\n');
@@ -605,12 +792,10 @@ function buildOnlineSearchReply({ userMessage, questionContext, sources }) {
 
 export async function generateAiReply({ db, userMessage, history = [], questionContext = null }) {
   const cfg = getAiConfig(db);
-  const systemPrompt = buildSystemPrompt(questionContext);
-
-  const correctOptionText = questionContext?.options?.find((o) => o.is_correct)?.option_text || '';
-  const searchSeed = questionContext
-    ? `${questionContext.question_text} ${correctOptionText}`.trim()
-    : userMessage;
+  const imageAttachment = questionContext?.image_url
+    ? loadQuestionImageAttachment(questionContext.image_url)
+    : null;
+  const systemPrompt = buildSystemPrompt(questionContext, imageAttachment);
 
   if (cfg.effectiveProvider === 'gemini' && cfg.apiKey) {
     return callGemini({
@@ -619,7 +804,9 @@ export async function generateAiReply({ db, userMessage, history = [], questionC
       webSearch: cfg.webSearch,
       systemPrompt,
       history,
-      userMessage
+      userMessage,
+      imageAttachment,
+      questionContext
     });
   }
 
@@ -632,12 +819,14 @@ export async function generateAiReply({ db, userMessage, history = [], questionC
       systemPrompt,
       history,
       userMessage,
-      searchSeed
+      questionContext
     });
   }
 
   // Zero-key built-in online verification mode
-  const sources = cfg.webSearch ? await searchOnlineSources(searchSeed) : [];
+  const sources = cfg.webSearch
+    ? await searchForQuestionContext(questionContext, userMessage)
+    : [];
   const content = buildOnlineSearchReply({
     userMessage,
     questionContext,
@@ -647,6 +836,8 @@ export async function generateAiReply({ db, userMessage, history = [], questionC
   return {
     content,
     sources,
-    provider_used: 'online_search'
+    search_queries: [],
+    provider_used: 'online_search',
+    model_used: ''
   };
 }

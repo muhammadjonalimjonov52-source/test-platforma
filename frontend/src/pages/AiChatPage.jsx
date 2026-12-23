@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
   Sparkles,
   Plus,
@@ -15,9 +15,15 @@ import {
   Bot,
   Scale,
   Loader2,
-  X
+  X,
+  ExternalLink,
+  Copy,
+  Edit3,
+  ChevronDown,
+  ChevronUp,
+  Zap
 } from 'lucide-react';
-import { api } from '../api/client.js';
+import { api, resolveAssetUrl } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../components/Toast.jsx';
 import {
@@ -28,9 +34,52 @@ import {
 
 const QUICK_PROMPTS = [
   'Gandimiyon shartnomasi qachon imzolangan va uning shartlari nima?',
-  'Amir Temur davlati poytaxti va boshqaruv tuzumi haqida qisqa ma\'lumot bering',
+  "Amir Temur davlati poytaxti va boshqaruv tuzumi haqida qisqa ma'lumot bering",
   'Bahsli test savolini AI yordamida qanday tekshirish mumkin?',
-  'Puni urushlari Rim davlati uchun qanday ahamiyatga ega bo\'lgan?'
+  "Puni urushlari Rim davlati uchun qanday ahamiyatga ega bo'lgan?"
+];
+
+const PROVIDER_PRESETS = [
+  {
+    id: 'gemini',
+    label: 'Google Gemini',
+    badge: 'Tavsiya · Bepul',
+    desc: 'Google Search grounding + rasmli savollar tahlili',
+    provider: 'gemini',
+    model: 'gemini-2.5-flash',
+    base_url: '',
+    web_search: true
+  },
+  {
+    id: 'groq',
+    label: 'Groq (Llama 3.3)',
+    badge: 'Bepul · Tezkor',
+    desc: 'Tezkor suhbatdosh AI + Wikipedia onlayn manba',
+    provider: 'openai',
+    model: 'llama-3.3-70b-versatile',
+    base_url: 'https://api.groq.com/openai/v1',
+    web_search: true
+  },
+  {
+    id: 'openai',
+    label: 'OpenAI (GPT-4o-mini)',
+    badge: 'Pullik API',
+    desc: 'Aniq tahlil + Wikipedia onlayn manba',
+    provider: 'openai',
+    model: 'gpt-4o-mini',
+    base_url: 'https://api.openai.com/v1',
+    web_search: true
+  },
+  {
+    id: 'online_search',
+    label: 'Onlayn Qidiruv',
+    badge: 'Kalitsiz',
+    desc: 'API kalitsiz Wikipedia / DuckDuckGo qidiruv',
+    provider: 'online_search',
+    model: '',
+    base_url: '',
+    web_search: true
+  }
 ];
 
 export default function AiChatPage({ inAdmin = false }) {
@@ -43,6 +92,8 @@ export default function AiChatPage({ inAdmin = false }) {
   const [status, setStatus] = useState(null);
   const [sessions, setSessions] = useState([]);
   const [activeSession, setActiveSession] = useState(null);
+  const [activeQuestionContext, setActiveQuestionContext] = useState(null);
+  const [pinExpanded, setPinExpanded] = useState(false);
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [loadingSessions, setLoadingSessions] = useState(true);
@@ -96,10 +147,12 @@ export default function AiChatPage({ inAdmin = false }) {
 
   const openSession = async (sessionId) => {
     setLoadingMessages(true);
+    setPinExpanded(false);
     try {
       const res = await api.get(`/api/ai/sessions/${sessionId}`);
       setActiveSession(res.session);
       setMessages(res.messages || []);
+      setActiveQuestionContext(res.question_context || null);
     } catch (err) {
       notify(err.message, 'error');
     } finally {
@@ -143,6 +196,7 @@ export default function AiChatPage({ inAdmin = false }) {
       openSession(incomingSessionId);
     } else if (incomingPrompt) {
       setActiveSession(null);
+      setActiveQuestionContext(null);
       setMessages([]);
       setInput(incomingPrompt);
     }
@@ -157,24 +211,46 @@ export default function AiChatPage({ inAdmin = false }) {
     }
   };
 
+  const applyPreset = (preset) => {
+    setTestResult(null);
+    setSettingsForm((prev) => ({
+      ...prev,
+      provider: preset.provider,
+      model: preset.model,
+      base_url: preset.base_url,
+      web_search: preset.web_search,
+      clear_api_key: preset.id === 'online_search' ? prev.clear_api_key : false
+    }));
+  };
+
   const handleNewChat = () => {
     setActiveSession(null);
+    setActiveQuestionContext(null);
     setMessages([]);
     setInput('');
   };
 
   const handleDeleteSession = async (e, id) => {
     e.stopPropagation();
-    if (!window.confirm('Bu suhbat tarixini o\'chirishni xohlaysizmi?')) return;
+    if (!window.confirm("Bu suhbat tarixini o'chirishni xohlaysizmi?")) return;
     try {
       await api.delete(`/api/ai/sessions/${id}`);
       setSessions((prev) => prev.filter((s) => s.id !== id));
       if (activeSession?.id === id) {
         handleNewChat();
       }
-      notify('Suhbat o\'chirildi', 'success');
+      notify("Suhbat o'chirildi", 'success');
     } catch (err) {
       notify(err.message, 'error');
+    }
+  };
+
+  const handleCopyMessage = async (text) => {
+    try {
+      await navigator.clipboard.writeText(String(text || ''));
+      notify('Javob nusxalandi', 'success');
+    } catch {
+      notify('Nusxa olib bo\'lmadi', 'error');
     }
   };
 
@@ -185,7 +261,6 @@ export default function AiChatPage({ inAdmin = false }) {
     setSending(true);
     if (!textOverride) setInput('');
 
-    // Optimistic preview message
     const tempUserId = `temp-user-${Date.now()}`;
     setMessages((prev) => [
       ...prev,
@@ -199,6 +274,9 @@ export default function AiChatPage({ inAdmin = false }) {
       });
 
       setActiveSession(res.session);
+      if (res.question_context) {
+        setActiveQuestionContext(res.question_context);
+      }
       setMessages((prev) => [
         ...prev.filter((m) => m.id !== tempUserId),
         res.user_message,
@@ -231,31 +309,54 @@ export default function AiChatPage({ inAdmin = false }) {
     }
   };
 
-  const handleSaveSettings = async (e) => {
+  const saveSettingsInternal = async () => {
+    const res = await api.put('/api/ai/settings', {
+      enabled: settingsForm.enabled,
+      web_search: settingsForm.web_search,
+      provider: settingsForm.provider,
+      api_key: settingsForm.api_key,
+      model: settingsForm.model,
+      base_url: settingsForm.base_url,
+      clear_api_key: settingsForm.clear_api_key
+    });
+    setSettingsForm((prev) => ({
+      ...prev,
+      api_key: '',
+      clear_api_key: false,
+      has_api_key: res.has_api_key,
+      api_key_masked: res.api_key_masked || '',
+      env_key_detected: res.env_key_detected,
+      provider_label: res.provider_label || ''
+    }));
+    const freshStatus = await api.get('/api/ai/status');
+    setStatus(freshStatus);
+    return res;
+  };
+
+  const handleSaveAndTest = async (e) => {
     e.preventDefault();
+    setSavingSettings(true);
+    setTestingSettings(true);
+    setTestResult(null);
+    try {
+      await saveSettingsInternal();
+      const testRes = await api.post('/api/ai/settings/test');
+      setTestResult(testRes);
+      notify('AI sozlamalari saqlandi va ulanish tasdiqlandi!', 'success');
+    } catch (err) {
+      setTestResult({ ok: false, error: err.message });
+      notify(err.message, 'error');
+    } finally {
+      setSavingSettings(false);
+      setTestingSettings(false);
+    }
+  };
+
+  const handleSaveOnly = async () => {
     setSavingSettings(true);
     setTestResult(null);
     try {
-      const res = await api.put('/api/ai/settings', {
-        enabled: settingsForm.enabled,
-        web_search: settingsForm.web_search,
-        provider: settingsForm.provider,
-        api_key: settingsForm.api_key,
-        model: settingsForm.model,
-        base_url: settingsForm.base_url,
-        clear_api_key: settingsForm.clear_api_key
-      });
-      setSettingsForm((prev) => ({
-        ...prev,
-        api_key: '',
-        clear_api_key: false,
-        has_api_key: res.has_api_key,
-        api_key_masked: res.api_key_masked || '',
-        env_key_detected: res.env_key_detected,
-        provider_label: res.provider_label || ''
-      }));
-      const freshStatus = await api.get('/api/ai/status');
-      setStatus(freshStatus);
+      await saveSettingsInternal();
       notify('AI sozlamalari saqlandi!', 'success');
     } catch (err) {
       notify(err.message, 'error');
@@ -264,7 +365,7 @@ export default function AiChatPage({ inAdmin = false }) {
     }
   };
 
-  const handleTestAi = async () => {
+  const handleTestOnly = async () => {
     setTestingSettings(true);
     setTestResult(null);
     try {
@@ -279,6 +380,8 @@ export default function AiChatPage({ inAdmin = false }) {
     }
   };
 
+  const isGroqPreset = settingsForm.base_url.includes('groq.com');
+  const showGeminiGuide = settingsForm.provider === 'gemini' || settingsForm.provider === 'auto';
   const disabledForStudent = status && !status.enabled && !canManageAi;
 
   return (
@@ -296,9 +399,17 @@ export default function AiChatPage({ inAdmin = false }) {
 
         <div className="header-actions" style={{ alignItems: 'center' }}>
           {status && (
-            <span className={`badge ${status.enabled ? 'badge-indigo' : 'badge-red'}`}>
+            <span
+              className={`badge ${
+                !status.enabled
+                  ? 'badge-red'
+                  : status.has_api_key
+                    ? 'badge-green'
+                    : 'badge-indigo'
+              }`}
+            >
               <Globe size={13} />
-              <span>{status.enabled ? status.provider_label : 'AI o\'chirilgan'}</span>
+              <span>{status.enabled ? status.provider_label : "AI o'chirilgan"}</span>
             </span>
           )}
           {canManageAi && (
@@ -316,10 +427,13 @@ export default function AiChatPage({ inAdmin = false }) {
 
       {canManageAi && showSettings && (
         <div className="card ai-settings-card" style={{ marginBottom: 20 }}>
-          <div className="card-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div
+            className="card-title"
+            style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+          >
             <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <Settings size={18} color="#4f46e5" />
-              <span>AI Provayder va Onlayn Qidiruv Sozlamalari</span>
+              <span>AI Provayder va Google Search Grounding Sozlamalari</span>
             </span>
             <button
               type="button"
@@ -334,7 +448,96 @@ export default function AiChatPage({ inAdmin = false }) {
           {settingsLoading ? (
             <div style={{ padding: '20px 0', color: '#64748b' }}>Yuklanmoqda...</div>
           ) : (
-            <form onSubmit={handleSaveSettings}>
+            <form onSubmit={handleSaveAndTest}>
+              <div className="ai-presets-label">Tezkor tanlov (1 bosishda to'ldirish):</div>
+              <div className="ai-presets-grid">
+                {PROVIDER_PRESETS.map((p) => {
+                  const active =
+                    (p.id === 'groq' &&
+                      settingsForm.provider === 'openai' &&
+                      settingsForm.base_url.includes('groq.com')) ||
+                    (p.id === 'openai' &&
+                      settingsForm.provider === 'openai' &&
+                      !settingsForm.base_url.includes('groq.com')) ||
+                    (p.id === 'gemini' && settingsForm.provider === 'gemini') ||
+                    (p.id === 'online_search' && settingsForm.provider === 'online_search');
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      className={`ai-preset-btn ${active ? 'active' : ''}`}
+                      onClick={() => applyPreset(p)}
+                    >
+                      <div className="ai-preset-top">
+                        <strong>{p.label}</strong>
+                        <span className={`badge ${p.id === 'gemini' ? 'badge-green' : 'badge-slate'}`}>
+                          {p.badge}
+                        </span>
+                      </div>
+                      <span className="ai-preset-desc">{p.desc}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {showGeminiGuide && (
+                <div className="ai-guide-box">
+                  <div className="ai-guide-text">
+                    <strong>
+                      <Zap size={14} style={{ verticalAlign: 'middle', marginRight: 5 }} />
+                      Bepul Google Gemini API kalitini 30 soniyada olish:
+                    </strong>
+                    <ol>
+                      <li>Google AI Studio sahifasiga Google hisobingiz bilan kiring.</li>
+                      <li>
+                        <strong>Create API key</strong> tugmasini bosib <code>AIza...</code> kalitni
+                        nusxalang.
+                      </li>
+                      <li>
+                        Kalitni pastdagi <strong>API Kalit</strong> maydoniga qo'yib,{' '}
+                        <strong>Saqlash va tekshirish</strong> ni bosing.
+                      </li>
+                    </ol>
+                    <div className="ai-guide-tip">
+                      Maslahat: Railway-da qayta deploy qilganda kalit saqlanib turishi uchun{' '}
+                      <strong>GEMINI_API_KEY</strong> ni Railway Variables ga ham qo'shishingiz mumkin.
+                    </div>
+                  </div>
+                  <a
+                    href="https://aistudio.google.com/apikey"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn btn-primary btn-sm"
+                    style={{ whiteSpace: 'nowrap', alignSelf: 'flex-start' }}
+                  >
+                    <span>Gemini kalit olish</span>
+                    <ExternalLink size={14} />
+                  </a>
+                </div>
+              )}
+
+              {isGroqPreset && (
+                <div className="ai-guide-box">
+                  <div className="ai-guide-text">
+                    <strong>Groq bepul API kalitini olish:</strong>
+                    <div style={{ fontSize: 13, marginTop: 4 }}>
+                      Groq Console-ga kiring → <strong>API Keys → Create API Key</strong> →{' '}
+                      <code>gsk_...</code> kalitni pastdagi maydonga joylang.
+                    </div>
+                  </div>
+                  <a
+                    href="https://console.groq.com/keys"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn btn-primary btn-sm"
+                    style={{ whiteSpace: 'nowrap', alignSelf: 'flex-start' }}
+                  >
+                    <span>Groq kalit olish</span>
+                    <ExternalLink size={14} />
+                  </a>
+                </div>
+              )}
+
               <div className="ai-settings-toggles">
                 <label className="ai-toggle-row">
                   <span className="toggle-switch">
@@ -366,7 +569,7 @@ export default function AiChatPage({ inAdmin = false }) {
                   </span>
                   <div>
                     <strong>Onlayn manbalarni qidirish</strong>
-                    <span>Wikipedia / Web / Google Search orqali faktlarni tasdiqlash</span>
+                    <span>Google Search grounding / Wikipedia orqali faktlarni tasdiqlash</span>
                   </div>
                 </label>
               </div>
@@ -396,7 +599,7 @@ export default function AiChatPage({ inAdmin = false }) {
                     placeholder={
                       settingsForm.provider === 'openai'
                         ? 'gpt-4o-mini yoki llama-3.3-70b-versatile'
-                        : 'gemini-2.5-flash'
+                        : 'gemini-2.5-flash (avtomatik zaxira bilan)'
                     }
                     value={settingsForm.model}
                     onChange={(e) =>
@@ -424,7 +627,7 @@ export default function AiChatPage({ inAdmin = false }) {
                       placeholder={
                         settingsForm.has_api_key
                           ? 'Yangi kalit kiritsangiz almashtiriladi'
-                          : 'AIza... (Gemini) yoki sk-... (OpenAI)'
+                          : 'AIza... (Gemini) yoki gsk_... / sk-...'
                       }
                       value={settingsForm.api_key}
                       onChange={(e) =>
@@ -492,7 +695,9 @@ export default function AiChatPage({ inAdmin = false }) {
                   <div>
                     {testResult.ok ? (
                       <>
-                        <strong>Ulanish ishlayapti!</strong> ({formatProviderBadge(testResult.provider_used)}
+                        <strong>Ulanish ishlayapti!</strong> (
+                        {formatProviderBadge(testResult.provider_used)}
+                        {testResult.model_used ? ` · ${testResult.model_used}` : ''}
                         {testResult.sources_count > 0 ? `, ${testResult.sources_count} ta manba` : ''})
                         <div style={{ marginTop: 4, fontSize: 13 }}>{testResult.preview}</div>
                       </>
@@ -503,31 +708,39 @@ export default function AiChatPage({ inAdmin = false }) {
                 </div>
               )}
 
-              <div className="alert alert-info" style={{ marginBottom: 14 }}>
-                <Sparkles size={17} style={{ flexShrink: 0, marginTop: 1 }} />
-                <div style={{ fontSize: 13 }}>
-                  API kalitsiz ham platforma <strong>Wikipedia va ochiq onlayn manbalar</strong> orqali
-                  ishlaydi. To'liq suhbatdosh AI + Google Search grounding uchun Google AI Studio'dan bepul
-                  <strong> Gemini API kaliti</strong> olib yuqoriga kiriting.
-                </div>
-              </div>
-
               <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   className="btn btn-secondary"
                   disabled={testingSettings || savingSettings}
-                  onClick={handleTestAi}
+                  onClick={handleTestOnly}
                 >
-                  {testingSettings ? <Loader2 size={15} className="spin" /> : <Globe size={15} />}
-                  <span>Ulashni tekshirish</span>
+                  {testingSettings && !savingSettings ? (
+                    <Loader2 size={15} className="spin" />
+                  ) : (
+                    <Globe size={15} />
+                  )}
+                  <span>Faqat tekshirish</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={savingSettings}
+                  onClick={handleSaveOnly}
+                >
+                  <span>Saqlash</span>
                 </button>
                 <button
                   type="submit"
                   className="btn btn-primary"
-                  disabled={savingSettings}
+                  disabled={savingSettings || testingSettings}
                 >
-                  {savingSettings ? 'Saqlanmoqda...' : 'Sozlamalarni saqlash'}
+                  {savingSettings || testingSettings ? (
+                    <Loader2 size={15} className="spin" />
+                  ) : (
+                    <CheckCircle2 size={15} />
+                  )}
+                  <span>Saqlash va tekshirish</span>
                 </button>
               </div>
             </form>
@@ -624,6 +837,74 @@ export default function AiChatPage({ inAdmin = false }) {
               )}
             </div>
 
+            {activeQuestionContext && (
+              <div className="ai-pinned-question">
+                <div className="ai-pinned-head">
+                  <button
+                    type="button"
+                    className="ai-pinned-toggle"
+                    onClick={() => setPinExpanded((v) => !v)}
+                  >
+                    <Scale size={14} />
+                    <span>
+                      <strong>{activeQuestionContext.test_title}</strong> — savol matnini{' '}
+                      {pinExpanded ? 'yopish' : "ko'rish"}
+                    </span>
+                    {pinExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                  </button>
+                  {canManageAi && activeQuestionContext.test_id && (
+                    <Link
+                      to={`/admin/tests/${activeQuestionContext.test_id}/edit`}
+                      className="btn btn-secondary btn-sm"
+                    >
+                      <Edit3 size={13} />
+                      <span>Testni tahrirlash</span>
+                    </Link>
+                  )}
+                </div>
+
+                {pinExpanded && (
+                  <div className="ai-pinned-body">
+                    <div className="ai-pinned-text">{activeQuestionContext.question_text}</div>
+                    {activeQuestionContext.image_url && (
+                      <div className="ai-pinned-img">
+                        <img
+                          src={resolveAssetUrl(activeQuestionContext.image_url)}
+                          alt="Bahsli savol rasmi"
+                        />
+                      </div>
+                    )}
+                    <div className="ai-pinned-options">
+                      {(activeQuestionContext.options || []).map((opt) => {
+                        const isSelected =
+                          Number(opt.id) === Number(activeQuestionContext.selected_option_id);
+                        return (
+                          <div
+                            key={opt.id}
+                            className={`ai-pinned-opt ${
+                              opt.is_correct ? 'correct' : isSelected ? 'wrong' : ''
+                            }`}
+                          >
+                            <strong>{opt.label})</strong> {opt.option_text}
+                            {opt.is_correct && (
+                              <span className="badge badge-green" style={{ marginLeft: 'auto' }}>
+                                Kalit
+                              </span>
+                            )}
+                            {isSelected && !opt.is_correct && (
+                              <span className="badge badge-red" style={{ marginLeft: 'auto' }}>
+                                Tanlov
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="ai-messages-list">
               {loadingMessages ? (
                 <div className="page-loader" style={{ minHeight: 200 }}>
@@ -664,11 +945,21 @@ export default function AiChatPage({ inAdmin = false }) {
                         <span className="ai-msg-author">
                           <Sparkles size={13} /> AI Yordamchi
                         </span>
-                        {msg.provider_used && (
-                          <span className="ai-provider-pill">
-                            {formatProviderBadge(msg.provider_used)}
-                          </span>
-                        )}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          {msg.provider_used && (
+                            <span className="ai-provider-pill">
+                              {formatProviderBadge(msg.provider_used)}
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            className="ai-copy-btn"
+                            title="Javobni nusxalash"
+                            onClick={() => handleCopyMessage(msg.content)}
+                          >
+                            <Copy size={13} />
+                          </button>
+                        </div>
                       </div>
                     )}
 
