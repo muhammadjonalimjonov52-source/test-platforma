@@ -10,7 +10,8 @@ import {
   FileUp,
   ArrowRight,
   Clock,
-  ShieldAlert
+  ShieldAlert,
+  Sparkles
 } from 'lucide-react';
 import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -234,6 +235,16 @@ export default function DashboardPage({ mode = 'student' }) {
             </div>
           </Link>
         )}
+
+        <Link to={isAdminView ? '/admin/ai-chat' : '/ai-chat'} className="quick-card">
+          <div className="stat-icon indigo">
+            <Sparkles size={20} />
+          </div>
+          <div>
+            <strong>AI Yordamchi</strong>
+            <span>Bahsli savollarni tekshirish va AI bilan suhbat</span>
+          </div>
+        </Link>
 
         <Link to={isAdminView ? '/admin/results' : '/my-results'} className="quick-card">
           <div className="stat-icon slate">

@@ -12,7 +12,8 @@ import {
   X,
   ShieldCheck,
   ShieldAlert,
-  GraduationCap
+  GraduationCap,
+  Sparkles
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 
@@ -100,6 +101,10 @@ export default function AdminLayout({ children }) {
           <NavLink to="/admin/security" className="nav-link" onClick={closeSidebar}>
             <ShieldAlert size={18} />
             <span>Xavfsizlik nazorati</span>
+          </NavLink>
+          <NavLink to="/admin/ai-chat" className="nav-link" onClick={closeSidebar}>
+            <Sparkles size={18} />
+            <span>AI Yordamchi</span>
           </NavLink>
 
           {isSuperadmin && (

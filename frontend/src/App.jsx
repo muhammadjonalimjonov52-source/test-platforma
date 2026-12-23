@@ -20,6 +20,7 @@ import CertificatesListPage from './pages/CertificatesListPage.jsx';
 import CertificateViewPage from './pages/CertificateViewPage.jsx';
 import VerifyCertificatePage from './pages/VerifyCertificatePage.jsx';
 import SecuritySettingsPage from './pages/SecuritySettingsPage.jsx';
+import AiChatPage from './pages/AiChatPage.jsx';
 
 function PublicOnlyRoute({ children }) {
   const { user, loading } = useAuth();
@@ -160,6 +161,14 @@ export default function App() {
                 </StudentPage>
               }
             />
+            <Route
+              path="/ai-chat"
+              element={
+                <StudentPage>
+                  <AiChatPage />
+                </StudentPage>
+              }
+            />
 
             {/* Separate Admin / Superadmin Panel */}
             <Route
@@ -231,6 +240,14 @@ export default function App() {
               element={
                 <AdminPage>
                   <SecuritySettingsPage />
+                </AdminPage>
+              }
+            />
+            <Route
+              path="/admin/ai-chat"
+              element={
+                <AdminPage>
+                  <AiChatPage inAdmin />
                 </AdminPage>
               }
             />

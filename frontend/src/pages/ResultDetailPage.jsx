@@ -9,11 +9,21 @@ import {
   AlertCircle,
   Download,
   ExternalLink,
-  ShieldAlert
+  ShieldAlert,
+  Sparkles,
+  Loader2,
+  Send,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 import { api, resolveAssetUrl } from '../api/client.js';
 import { useToast } from '../components/Toast.jsx';
 import { downloadCertificatePng } from '../utils/certificateCanvas.js';
+import {
+  AiMessageContent,
+  AiSourcesList,
+  formatProviderBadge
+} from '../components/AiMessageContent.jsx';
 
 export default function ResultDetailPage({ inAdmin = false }) {
   const { id } = useParams();
@@ -24,6 +34,88 @@ export default function ResultDetailPage({ inAdmin = false }) {
   const [error, setError] = useState('');
   const [zoomImage, setZoomImage] = useState(null);
   const [issuingCert, setIssuingCert] = useState(false);
+  const [aiChecks, setAiChecks] = useState({});
+  const [aiFollowUps, setAiFollowUps] = useState({});
+
+  const handleCheckWithAi = async (item) => {
+    const qid = item.question_id;
+    const existing = aiChecks[qid];
+    if (existing?.message) {
+      setAiChecks((prev) => ({
+        ...prev,
+        [qid]: { ...existing, open: !existing.open }
+      }));
+      return;
+    }
+
+    setAiChecks((prev) => ({
+      ...prev,
+      [qid]: { open: true, loading: true, error: '', sessionId: null, message: null }
+    }));
+
+    try {
+      const res = await api.post('/api/ai/chat', {
+        attempt_id: attempt.id,
+        question_id: qid
+      });
+      setAiChecks((prev) => ({
+        ...prev,
+        [qid]: {
+          open: true,
+          loading: false,
+          error: '',
+          sessionId: res.session.id,
+          message: res.assistant_message,
+          followUps: []
+        }
+      }));
+    } catch (err) {
+      setAiChecks((prev) => ({
+        ...prev,
+        [qid]: { open: true, loading: false, error: err.message, sessionId: null, message: null }
+      }));
+    }
+  };
+
+  const handleInlineFollowUp = async (e, qid) => {
+    e.preventDefault();
+    const state = aiChecks[qid];
+    const text = String(aiFollowUps[qid] || '').trim();
+    if (!state?.sessionId || !text || state.followUpLoading) return;
+
+    setAiFollowUps((prev) => ({ ...prev, [qid]: '' }));
+    setAiChecks((prev) => ({
+      ...prev,
+      [qid]: { ...prev[qid], followUpLoading: true, error: '' }
+    }));
+
+    try {
+      const res = await api.post('/api/ai/chat', {
+        session_id: state.sessionId,
+        attempt_id: attempt.id,
+        question_id: qid,
+        message: text
+      });
+      setAiChecks((prev) => ({
+        ...prev,
+        [qid]: {
+          ...prev[qid],
+          followUpLoading: false,
+          followUps: [
+            ...(prev[qid].followUps || []),
+            res.user_message,
+            res.assistant_message
+          ]
+        }
+      }));
+    } catch (err) {
+      setAiFollowUps((prev) => ({ ...prev, [qid]: text }));
+      setAiChecks((prev) => ({
+        ...prev,
+        [qid]: { ...prev[qid], followUpLoading: false, error: err.message }
+      }));
+    }
+  };
 
   const ensureCertificate = async () => {
     if (attempt?.certificate) return attempt.certificate;
@@ -307,6 +399,130 @@ export default function ResultDetailPage({ inAdmin = false }) {
               </span>
             </div>
           )}
+
+          {(() => {
+            const aiState = aiChecks[item.question_id];
+            return (
+              <div className="ai-review-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm ai-verify-btn"
+                  onClick={() => handleCheckWithAi(item)}
+                >
+                  <Sparkles size={14} />
+                  <span>
+                    {aiState?.message
+                      ? 'AI tahlilini ko\'rsatish'
+                      : 'AI bilan tekshirish (Bahsli savol)'}
+                  </span>
+                  {aiState?.message &&
+                    (aiState.open ? <ChevronUp size={14} /> : <ChevronDown size={14} />)}
+                </button>
+
+                {aiState?.open && (
+                  <div className="ai-inline-box">
+                    <div className="ai-inline-header">
+                      <span className="ai-inline-title">
+                        <Sparkles size={15} />
+                        <strong>AI Onlayn Tahlil</strong>
+                        {aiState.message?.provider_used && (
+                          <span className="ai-provider-pill">
+                            {formatProviderBadge(aiState.message.provider_used)}
+                          </span>
+                        )}
+                      </span>
+                      {aiState.sessionId && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() =>
+                            navigate(inAdmin ? '/admin/ai-chat' : '/ai-chat', {
+                              state: { sessionId: aiState.sessionId }
+                            })
+                          }
+                        >
+                          <span>To'liq AI Chatda davom ettirish</span>
+                          <ExternalLink size={13} />
+                        </button>
+                      )}
+                    </div>
+
+                    {aiState.loading && (
+                      <div className="ai-inline-loading">
+                        <Loader2 size={16} className="spin" />
+                        <span>Onlayn manbalar qidirilmoqda va savol tekshirilmoqda...</span>
+                      </div>
+                    )}
+
+                    {aiState.error && (
+                      <div className="alert alert-error" style={{ marginBottom: 0 }}>
+                        {aiState.error}
+                      </div>
+                    )}
+
+                    {aiState.message && (
+                      <>
+                        <AiMessageContent content={aiState.message.content} />
+                        <AiSourcesList sources={aiState.message.sources} />
+
+                        {(aiState.followUps || []).map((fm) => (
+                          <div
+                            key={fm.id}
+                            className={`ai-inline-followup-msg ${
+                              fm.role === 'user' ? 'user' : 'assistant'
+                            }`}
+                          >
+                            {fm.role === 'user' ? (
+                              <span>{fm.content}</span>
+                            ) : (
+                              <>
+                                <AiMessageContent content={fm.content} />
+                                <AiSourcesList sources={fm.sources} />
+                              </>
+                            )}
+                          </div>
+                        ))}
+
+                        <form
+                          className="ai-inline-form"
+                          onSubmit={(e) => handleInlineFollowUp(e, item.question_id)}
+                        >
+                          <input
+                            className="input"
+                            type="text"
+                            placeholder="Shu savol bo'yicha yana savolingiz bormi? Yozing..."
+                            value={aiFollowUps[item.question_id] || ''}
+                            onChange={(e) =>
+                              setAiFollowUps((prev) => ({
+                                ...prev,
+                                [item.question_id]: e.target.value
+                              }))
+                            }
+                            disabled={aiState.followUpLoading}
+                          />
+                          <button
+                            type="submit"
+                            className="btn btn-primary btn-sm"
+                            disabled={
+                              aiState.followUpLoading ||
+                              !(aiFollowUps[item.question_id] || '').trim()
+                            }
+                          >
+                            {aiState.followUpLoading ? (
+                              <Loader2 size={14} className="spin" />
+                            ) : (
+                              <Send size={14} />
+                            )}
+                            <span>So'rash</span>
+                          </button>
+                        </form>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </div>
       ))}
 

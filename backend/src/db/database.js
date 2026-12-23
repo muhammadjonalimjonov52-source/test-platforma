@@ -90,6 +90,14 @@ export function initDatabase() {
   ensureSetting.run('default_screenshot_protection', '1');
   ensureSetting.run('default_max_tab_switches', '3');
 
+  // Ensure default AI assistant settings exist
+  ensureSetting.run('ai_enabled', '1');
+  ensureSetting.run('ai_provider', 'auto');
+  ensureSetting.run('ai_api_key', '');
+  ensureSetting.run('ai_model', '');
+  ensureSetting.run('ai_base_url', '');
+  ensureSetting.run('ai_web_search', '1');
+
   dbInstance = db;
 
   seedSuperadminAndDemoTest(db);

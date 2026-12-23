@@ -8,7 +8,8 @@ import {
   LogOut,
   Menu,
   X,
-  GraduationCap
+  GraduationCap,
+  Sparkles
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 
@@ -90,6 +91,10 @@ export default function Layout({ children }) {
           <NavLink to="/certificates" className="nav-link" onClick={closeSidebar}>
             <ShieldCheck size={18} />
             <span>Sertifikatlarim</span>
+          </NavLink>
+          <NavLink to="/ai-chat" className="nav-link" onClick={closeSidebar}>
+            <Sparkles size={18} />
+            <span>AI Yordamchi</span>
           </NavLink>
 
           {isManager && (
