@@ -3,7 +3,106 @@ import { getDb, runInTransaction } from '../db/database.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
 
 const router = express.Router();
-router.use(authenticate, requireRole('superadmin', 'admin'));
+
+const CONTACT_DEFAULTS = {
+  name: 'Muhammadjon',
+  role: 'Test Platforma muallifi · Videographer',
+  location: 'Andijon • Namangan',
+  bio: 'Oddiy lahzalar — unutilmas kadrlarda. Platforma bo‘yicha savol, taklif va hamkorlik uchun quyidagi rasmiy sahifalarim orqali bog‘lanishingiz mumkin.',
+  telegram_label: 'Muhammadjon',
+  telegram_username: 'mukhammed_official',
+  telegram_url: 'https://t.me/mukhammed_official',
+  instagram_username: 'mukhammed_official',
+  instagram_url: 'https://instagram.com/mukhammed_official',
+  phone: ''
+};
+
+function sanitizeUsername(raw) {
+  return String(raw || '')
+    .trim()
+    .replace(/^@+/, '')
+    .replace(/[^a-zA-Z0-9._-]/g, '');
+}
+
+function normalizeSocialUrl(rawUrl, username, platform) {
+  const trimmed = String(rawUrl || '').trim();
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed;
+  }
+  const handle = sanitizeUsername(trimmed || username);
+  if (!handle) {
+    return platform === 'telegram'
+      ? CONTACT_DEFAULTS.telegram_url
+      : CONTACT_DEFAULTS.instagram_url;
+  }
+  return platform === 'telegram'
+    ? `https://t.me/${handle}`
+    : `https://instagram.com/${handle}`;
+}
+
+function buildContactPayload(db) {
+  const rows = db
+    .prepare(
+      `SELECT key, value FROM settings WHERE key LIKE 'contact_%'`
+    )
+    .all();
+  const map = new Map(rows.map((r) => [r.key, r.value]));
+  const pick = (k, def) => (map.has(k) ? String(map.get(k)) : def);
+
+  const tgUsername = sanitizeUsername(pick('contact_telegram_username', CONTACT_DEFAULTS.telegram_username)) || CONTACT_DEFAULTS.telegram_username;
+  const igUsername = sanitizeUsername(pick('contact_instagram_username', CONTACT_DEFAULTS.instagram_username)) || CONTACT_DEFAULTS.instagram_username;
+
+  return {
+    name: pick('contact_name', CONTACT_DEFAULTS.name) || CONTACT_DEFAULTS.name,
+    role: pick('contact_role', CONTACT_DEFAULTS.role),
+    location: pick('contact_location', CONTACT_DEFAULTS.location),
+    bio: pick('contact_bio', CONTACT_DEFAULTS.bio),
+    telegram_label: pick('contact_telegram_label', CONTACT_DEFAULTS.telegram_label) || CONTACT_DEFAULTS.telegram_label,
+    telegram_username: tgUsername,
+    telegram_url: normalizeSocialUrl(pick('contact_telegram_url', ''), tgUsername, 'telegram'),
+    instagram_username: igUsername,
+    instagram_url: normalizeSocialUrl(pick('contact_instagram_url', ''), igUsername, 'instagram'),
+    phone: pick('contact_phone', CONTACT_DEFAULTS.phone).trim()
+  };
+}
+
+// Public endpoint so both guests (/login, /contact) and students can view author contact cards
+router.get('/contact', (_req, res) => {
+  return res.json({ contact: buildContactPayload(getDb()) });
+});
+
+router.put('/contact', authenticate, requireRole('superadmin', 'admin'), (req, res) => {
+  const body = req.body || {};
+  const tgUsername = sanitizeUsername(body.telegram_username ?? '') || CONTACT_DEFAULTS.telegram_username;
+  const igUsername = sanitizeUsername(body.instagram_username ?? '') || CONTACT_DEFAULTS.instagram_username;
+
+  const next = {
+    contact_name: String(body.name ?? CONTACT_DEFAULTS.name).trim() || CONTACT_DEFAULTS.name,
+    contact_role: String(body.role ?? CONTACT_DEFAULTS.role).trim(),
+    contact_location: String(body.location ?? CONTACT_DEFAULTS.location).trim(),
+    contact_bio: String(body.bio ?? CONTACT_DEFAULTS.bio).trim(),
+    contact_telegram_label:
+      String(body.telegram_label ?? CONTACT_DEFAULTS.telegram_label).trim() || CONTACT_DEFAULTS.telegram_label,
+    contact_telegram_username: tgUsername,
+    contact_telegram_url: normalizeSocialUrl(body.telegram_url, tgUsername, 'telegram'),
+    contact_instagram_username: igUsername,
+    contact_instagram_url: normalizeSocialUrl(body.instagram_url, igUsername, 'instagram'),
+    contact_phone: String(body.phone ?? '').trim().slice(0, 40)
+  };
+
+  runInTransaction((tx) => {
+    const upsert = tx.prepare(
+      `INSERT INTO settings (key, value, updated_at)
+       VALUES (?, ?, datetime('now'))
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`
+    );
+    for (const [k, v] of Object.entries(next)) {
+      upsert.run(k, v);
+    }
+  });
+
+  return res.json({ contact: buildContactPayload(getDb()) });
+});
 
 function buildSecurityPayload(db) {
   const rows = db
@@ -89,12 +188,12 @@ function buildSecurityPayload(db) {
   };
 }
 
-router.get('/security', (_req, res) => {
+router.get('/security', authenticate, requireRole('superadmin', 'admin'), (_req, res) => {
   const db = getDb();
   return res.json(buildSecurityPayload(db));
 });
 
-router.put('/security', (req, res) => {
+router.put('/security', authenticate, requireRole('superadmin', 'admin'), (req, res) => {
   const preventCopy = req.body.prevent_copy === false ? 0 : 1;
   const screenshotProtection = req.body.screenshot_protection === false ? 0 : 1;
   const cameraProctoring = req.body.camera_proctoring === false ? 0 : 1;

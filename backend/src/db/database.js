@@ -127,6 +127,21 @@ export function initDatabase() {
   ensureSetting.run('ai_base_url', '');
   ensureSetting.run('ai_web_search', '1');
 
+  // Ensure default Contact / Author profile settings exist
+  ensureSetting.run('contact_name', 'Muhammadjon');
+  ensureSetting.run('contact_role', 'Test Platforma muallifi · Videographer');
+  ensureSetting.run('contact_location', 'Andijon • Namangan');
+  ensureSetting.run(
+    'contact_bio',
+    'Oddiy lahzalar — unutilmas kadrlarda. Platforma bo‘yicha savol, taklif va hamkorlik uchun quyidagi rasmiy sahifalarim orqali bog‘lanishingiz mumkin.'
+  );
+  ensureSetting.run('contact_telegram_label', 'Muhammadjon');
+  ensureSetting.run('contact_telegram_username', 'mukhammed_official');
+  ensureSetting.run('contact_telegram_url', 'https://t.me/mukhammed_official');
+  ensureSetting.run('contact_instagram_username', 'mukhammed_official');
+  ensureSetting.run('contact_instagram_url', 'https://instagram.com/mukhammed_official');
+  ensureSetting.run('contact_phone', '');
+
   dbInstance = db;
 
   seedSuperadminAndDemoTest(db);

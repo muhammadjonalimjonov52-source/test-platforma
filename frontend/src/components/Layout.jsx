@@ -10,7 +10,8 @@ import {
   X,
   GraduationCap,
   Sparkles,
-  FileEdit
+  FileEdit,
+  MessageCircle
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 
@@ -100,6 +101,10 @@ export default function Layout({ children }) {
           <NavLink to="/ai-chat" className="nav-link" onClick={closeSidebar}>
             <Sparkles size={18} />
             <span>AI Yordamchi</span>
+          </NavLink>
+          <NavLink to="/contact" className="nav-link" onClick={closeSidebar}>
+            <MessageCircle size={18} />
+            <span>Bog'lanish</span>
           </NavLink>
 
           {isManager && (

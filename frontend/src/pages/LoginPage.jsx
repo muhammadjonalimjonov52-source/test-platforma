@@ -13,6 +13,7 @@ import {
   EyeOff
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
+import { TelegramIcon, InstagramIcon } from './ContactPage.jsx';
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -153,6 +154,36 @@ export default function LoginPage() {
           </div>
           <div className="auth-switch" style={{ marginTop: 10, fontSize: 13 }}>
             <Link to="/verify">Sertifikat haqiqiyligini tekshirish</Link>
+          </div>
+          <div className="auth-contact-bar">
+            <Link
+              to="/contact"
+              style={{ fontSize: 13, fontWeight: 600, color: 'var(--primary)', textDecoration: 'none' }}
+            >
+              Bog'lanish
+            </Link>
+            <div className="auth-contact-links">
+              <a
+                href="https://t.me/mukhammed_official"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="auth-contact-chip"
+                title="Telegram"
+              >
+                <TelegramIcon size={16} />
+                <span>Telegram</span>
+              </a>
+              <a
+                href="https://instagram.com/mukhammed_official"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="auth-contact-chip"
+                title="Instagram"
+              >
+                <InstagramIcon size={16} />
+                <span>Instagram</span>
+              </a>
+            </div>
           </div>
         </div>
       </section>

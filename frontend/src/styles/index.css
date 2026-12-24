@@ -3555,3 +3555,341 @@ textarea {
   border: 1px solid var(--border);
   background: var(--surface-alt);
 }
+
+/* =====================================================================
+   Contact / Author Profiles (Telegram & Instagram)
+   ===================================================================== */
+.contact-standalone-page {
+  min-height: 100vh;
+  background: var(--bg);
+}
+
+.contact-standalone-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 28px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.contact-standalone-inner {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 28px 20px 60px;
+}
+
+.contact-profiles-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+  gap: 22px;
+  align-items: stretch;
+}
+
+.contact-profile-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.contact-profile-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 16px 38px rgba(15, 23, 42, 0.11);
+}
+
+.contact-card-banner {
+  height: 104px;
+  padding: 16px 20px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+}
+
+.contact-card-banner.telegram {
+  background: linear-gradient(135deg, #2aabee 0%, #229ed9 55%, #1682b9 100%);
+}
+
+.contact-card-banner.instagram {
+  background: linear-gradient(135deg, #f09433 0%, #e6683c 25%, #dc2743 50%, #cc2366 75%, #bc1888 100%);
+}
+
+.contact-banner-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(8px);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.contact-card-body {
+  padding: 0 24px 24px;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.contact-avatar-wrap {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  margin-top: -56px;
+  margin-bottom: 14px;
+}
+
+.contact-avatar-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+  background: #0f172a;
+}
+
+.contact-avatar-wrap.telegram .contact-avatar-img {
+  border: 4px solid #ffffff;
+  box-shadow: 0 8px 20px rgba(34, 158, 217, 0.25);
+}
+
+.contact-story-ring {
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  padding: 3.5px;
+  background: linear-gradient(45deg, #f09433, #e6683c, #dc2743, #cc2366, #bc1888);
+  box-shadow: 0 8px 20px rgba(220, 39, 67, 0.25);
+}
+
+.contact-story-ring .contact-avatar-img {
+  border: 3px solid #ffffff;
+}
+
+.contact-online-dot {
+  position: absolute;
+  top: 10px;
+  right: 8px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #22c55e;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 2px 6px rgba(34, 197, 94, 0.45);
+}
+
+.contact-avatar-badge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #ffffff;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.22);
+}
+
+.contact-profile-head h2 {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.contact-status-text {
+  display: inline-block;
+  margin-top: 3px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.contact-status-text.telegram {
+  color: #0284c7;
+}
+
+.contact-status-text.instagram {
+  color: #475569;
+}
+
+.contact-handle-pill {
+  align-self: flex-start;
+  margin-top: 10px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.contact-handle-pill.telegram {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.contact-location-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.contact-ig-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  text-align: center;
+}
+
+.contact-ig-stats strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.contact-ig-stats span {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.contact-card-bio {
+  margin: 14px 0 18px;
+  font-size: 13.8px;
+  line-height: 1.55;
+  color: #475569;
+  flex: 1;
+}
+
+.contact-platform-footer {
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.contact-platform-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.contact-platform-tag.telegram {
+  color: #0284c7;
+}
+
+.contact-platform-tag.instagram {
+  color: #c13584;
+}
+
+.contact-cta-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 12px 16px;
+  border-radius: 11px;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #ffffff;
+  text-decoration: none;
+  transition: filter 0.15s, transform 0.1s;
+}
+
+.contact-cta-btn:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.contact-cta-btn.telegram {
+  background: linear-gradient(135deg, #2aabee 0%, #1c8bc4 100%);
+  box-shadow: 0 6px 16px rgba(34, 158, 217, 0.28);
+}
+
+.contact-cta-btn.instagram {
+  background: linear-gradient(135deg, #f09433 0%, #dc2743 55%, #bc1888 100%);
+  box-shadow: 0 6px 16px rgba(220, 39, 67, 0.26);
+}
+
+.contact-phone-card {
+  margin-top: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.contact-phone-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  display: grid;
+  place-items: center;
+}
+
+.contact-admin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 0 16px;
+}
+
+.auth-contact-bar {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.auth-contact-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.auth-contact-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.auth-contact-chip:hover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}

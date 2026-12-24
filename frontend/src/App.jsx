@@ -24,6 +24,26 @@ import AiChatPage from './pages/AiChatPage.jsx';
 import ClosedTestsPage from './pages/ClosedTestsPage.jsx';
 import TakeClosedTestPage from './pages/TakeClosedTestPage.jsx';
 import ClosedResultDetailPage from './pages/ClosedResultDetailPage.jsx';
+import ContactPage from './pages/ContactPage.jsx';
+
+function ContactRoute() {
+  const { user, loading } = useAuth();
+  if (loading) {
+    return (
+      <div className="page-loader">
+        <div className="spinner" />
+      </div>
+    );
+  }
+  if (user) {
+    return (
+      <Layout>
+        <ContactPage />
+      </Layout>
+    );
+  }
+  return <ContactPage standalone />;
+}
 
 function PublicOnlyRoute({ children }) {
   const { user, loading } = useAuth();
@@ -106,6 +126,7 @@ export default function App() {
             />
             <Route path="/verify" element={<VerifyCertificatePage />} />
             <Route path="/verify/:code" element={<VerifyCertificatePage />} />
+            <Route path="/contact" element={<ContactRoute />} />
 
             {/* Student Portal */}
             <Route
@@ -291,6 +312,14 @@ export default function App() {
               element={
                 <AdminPage>
                   <ClosedResultDetailPage inAdmin />
+                </AdminPage>
+              }
+            />
+            <Route
+              path="/admin/contact"
+              element={
+                <AdminPage>
+                  <ContactPage inAdmin />
                 </AdminPage>
               }
             />
