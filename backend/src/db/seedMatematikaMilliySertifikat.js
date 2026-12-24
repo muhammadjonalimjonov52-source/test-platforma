@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { initDatabase, getDb, runInTransaction } from './database.js';
+import { MATEMATIKA_EXTRA_265 } from './banks/matematika/index.js';
 
 const __filename = fileURLToPath(import.meta.url);
 
@@ -14,11 +15,11 @@ function opts(items, correctLabel) {
 }
 
 const VARIANTLI_META = {
-  title: 'Matematika — Milliy Sertifikat (1–35, Variantli)',
+  title: 'Matematika — Milliy Sertifikat (300 talik baza)',
   description:
-    'Matematika fanidan Milliy sertifikat namunaviy test topshiriqlari (1–35-variantli savollar, 68,0 ball). Yopiq yozma testlar (36–45) alohida «Yopiq testlar» bo‘limida joylashtirilgan.',
+    'Matematika fanidan to‘liq 300 talik test bazasi: 1–35-savollar (rasmiy Milliy sertifikat PDF) hamda 36–300-savollar (sonlar, algebra, tenglama/tengsizliklar, funksiyalar, trigonometriya, analiz, geometriya, vektorlar va ehtimollik). Testdan oldin 20 / 25 / 30 / Barchasi rejimini tanlab random yechish mumkin. Yopiq yozma testlar (36–45) alohida «Yopiq testlar» bo‘limida joylashtirilgan.',
   category: 'Matematika',
-  time_limit_minutes: 120,
+  time_limit_minutes: 180,
   pass_percentage: 60,
   is_published: 1,
   source_type: 'pdf'
@@ -553,6 +554,8 @@ const CLOSED_QUESTIONS = [
   }
 ];
 
+const ALL_QUESTIONS = [...VARIANTLI_QUESTIONS, ...MATEMATIKA_EXTRA_265];
+
 function validateSeedData() {
   if (VARIANTLI_QUESTIONS.length !== 35) {
     throw new Error(`Matematika Variantli: 35 ta savol kutilgan edi, ${VARIANTLI_QUESTIONS.length} ta topildi`);
@@ -561,10 +564,35 @@ function validateSeedData() {
   if (vPoints !== 68.0) {
     throw new Error(`Matematika Variantli: 68.0 ball kutilgan edi, ${vPoints} chiqdi`);
   }
-  VARIANTLI_QUESTIONS.forEach((q, idx) => {
+  if (ALL_QUESTIONS.length !== 300) {
+    throw new Error(`Matematika jami: 300 ta savol kutilgan edi, ${ALL_QUESTIONS.length} ta topildi`);
+  }
+  const seen = new Set();
+  ALL_QUESTIONS.forEach((q, idx) => {
+    const norm = String(q.question_text || '')
+      .replace(/^\d+\.\s*/, '')
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .trim();
+    const optSig = (q.options || [])
+      .map((o) => String(o.option_text || '').trim().toLowerCase())
+      .sort()
+      .join('|');
+    const sig = `${norm}||${optSig}`;
+    if (seen.has(sig)) {
+      throw new Error(`Matematika takroriy savol Q${idx + 1}: ${norm.slice(0, 60)}`);
+    }
+    seen.add(sig);
+    if (!Array.isArray(q.options) || q.options.length < 4) {
+      throw new Error(`Matematika Q${idx + 1}: kamida 4 ta variant bo‘lishi kerak`);
+    }
+    const optSet = new Set(q.options.map((o) => String(o.option_text || '').trim()));
+    if (optSet.size !== q.options.length) {
+      throw new Error(`Matematika Q${idx + 1}: takroriy variant bor`);
+    }
     const correctCount = q.options.filter((o) => o.is_correct).length;
     if (correctCount !== 1) {
-      throw new Error(`Matematika Variantli Q${idx + 1}: aynan 1 ta to‘g‘ri javob bo‘lishi kerak`);
+      throw new Error(`Matematika Q${idx + 1}: aynan 1 ta to‘g‘ri javob bo‘lishi kerak`);
     }
   });
   if (CLOSED_QUESTIONS.length !== 20) {
@@ -576,13 +604,59 @@ function validateSeedData() {
   }
 }
 
+function appendQuestions(tx, testId, questions, startIndex = 0) {
+  const insertQ = tx.prepare(
+    `INSERT INTO questions (test_id, order_index, question_text, code_snippet, image_url, explanation, points)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  );
+  const insertOpt = tx.prepare(
+    `INSERT INTO options (question_id, label, option_text, is_correct)
+     VALUES (?, ?, ?, ?)`
+  );
+
+  questions.forEach((q, idx) => {
+    const qRes = insertQ.run(
+      testId,
+      startIndex + idx,
+      q.question_text,
+      q.code_snippet || '',
+      q.image_url || '',
+      q.explanation || '',
+      q.points
+    );
+    const qId = Number(qRes.lastInsertRowid);
+    for (const opt of q.options) {
+      insertOpt.run(qId, opt.label, opt.option_text, opt.is_correct ? 1 : 0);
+    }
+  });
+}
+
 export function ensureMatematikaSeeded(db) {
   validateSeedData();
   const existing = db
     .prepare("SELECT id FROM tests WHERE title LIKE 'Matematika — Milliy Sertifikat%' LIMIT 1")
     .get();
   if (existing) {
-    return existing.id;
+    const currentCount = Number(
+      db.prepare('SELECT COUNT(*) AS cnt FROM questions WHERE test_id = ?').get(existing.id).cnt
+    );
+    if (currentCount >= ALL_QUESTIONS.length) {
+      return existing.id;
+    }
+    return runInTransaction((tx) => {
+      tx.prepare(
+        `UPDATE tests
+         SET title = ?, description = ?, time_limit_minutes = ?, updated_at = datetime('now')
+         WHERE id = ?`
+      ).run(
+        VARIANTLI_META.title,
+        VARIANTLI_META.description,
+        VARIANTLI_META.time_limit_minutes,
+        existing.id
+      );
+      appendQuestions(tx, existing.id, ALL_QUESTIONS.slice(currentCount), currentCount);
+      return existing.id;
+    });
   }
 
   const superadmin = db
@@ -607,32 +681,7 @@ export function ensureMatematikaSeeded(db) {
         creatorId
       );
     const testId = Number(info.lastInsertRowid);
-
-    const insertQ = tx.prepare(
-      `INSERT INTO questions (test_id, order_index, question_text, code_snippet, image_url, explanation, points)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
-    );
-    const insertOpt = tx.prepare(
-      `INSERT INTO options (question_id, label, option_text, is_correct)
-       VALUES (?, ?, ?, ?)`
-    );
-
-    VARIANTLI_QUESTIONS.forEach((q, idx) => {
-      const qRes = insertQ.run(
-        testId,
-        idx,
-        q.question_text,
-        q.code_snippet || '',
-        q.image_url || '',
-        q.explanation || '',
-        q.points
-      );
-      const qId = Number(qRes.lastInsertRowid);
-      for (const opt of q.options) {
-        insertOpt.run(qId, opt.label, opt.option_text, opt.is_correct ? 1 : 0);
-      }
-    });
-
+    appendQuestions(tx, testId, ALL_QUESTIONS, 0);
     return testId;
   });
 }
@@ -702,6 +751,6 @@ if (isDirectRun) {
   const db = getDb();
   const vId = ensureMatematikaSeeded(db);
   const cId = ensureMatematikaClosedTestSeeded(db);
-  console.log(`Matematika Variantli Test ID: ${vId} (${VARIANTLI_QUESTIONS.length} Qs, 68.0 pts)`);
+  console.log(`Matematika Variantli Test ID: ${vId} (${ALL_QUESTIONS.length} Qs)`);
   console.log(`Matematika Yopiq Test ID: ${cId} (${CLOSED_QUESTIONS.length} items, 32.0 pts)`);
 }

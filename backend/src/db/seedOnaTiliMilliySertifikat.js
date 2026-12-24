@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { initDatabase, getDb, runInTransaction } from './database.js';
+import { ONA_TILI_EXTRA_265 } from './banks/onaTili/index.js';
 
 const __filename = fileURLToPath(import.meta.url);
 
@@ -49,11 +50,11 @@ const GAZAL_PASSAGE = [
 ].join('\n');
 
 const VARIANTLI_META = {
-  title: 'Ona tili va adabiyot — Milliy Sertifikat (1–35, Variantli)',
+  title: 'Ona tili va adabiyot — Milliy Sertifikat (300 talik baza)',
   description:
-    "Ona tili va adabiyot fanidan Milliy sertifikat namunaviy test topshiriqlari (1–35-variantli savollar, 59,1 ball). Yopiq testlar (36–45 + Esse) alohida «Yopiq testlar» bo‘limida joylashtirilgan.",
+    "Ona tili va adabiyot fanidan to‘liq 300 talik test bazasi: 1–35-savollar (rasmiy Milliy sertifikat PDF) hamda 36–300-savollar (fonetika, imlo, leksika, morfologiya, sintaksis, uslubiyat va adabiyot). Testdan oldin 20 / 25 / 30 / Barchasi rejimini tanlab random yechish mumkin. Yopiq testlar (36–45 + Esse) alohida «Yopiq testlar» bo‘limida joylashtirilgan.",
   category: 'Ona tili va adabiyot',
-  time_limit_minutes: 90,
+  time_limit_minutes: 150,
   pass_percentage: 60,
   is_published: 1,
   source_type: 'pdf'
@@ -966,16 +967,94 @@ function validateAll() {
   if (cSum !== 40.9) {
     throw new Error(`Expected closed points = 40.9, got ${cSum}`);
   }
+  if (ALL_QUESTIONS.length !== 300) {
+    throw new Error(`Expected 300 total Ona tili questions, got ${ALL_QUESTIONS.length}`);
+  }
+  const seen = new Set();
+  ALL_QUESTIONS.forEach((q, i) => {
+    const norm = String(q.question_text || '')
+      .replace(/^\d+\.\s*/, '')
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .trim();
+    const optSig = (q.options || [])
+      .map((o) => String(o.option_text || '').trim().toLowerCase())
+      .sort()
+      .join('|');
+    const sig = `${norm}||${optSig}`;
+    if (seen.has(sig)) {
+      throw new Error(`Ona tili duplicate question at index ${i + 1}: ${norm.slice(0, 60)}`);
+    }
+    seen.add(sig);
+    if (!Array.isArray(q.options) || q.options.length < 4) {
+      throw new Error(`Ona tili Q${i + 1} must have at least 4 options`);
+    }
+    const optSet = new Set(q.options.map((o) => String(o.option_text || '').trim()));
+    if (optSet.size !== q.options.length) {
+      throw new Error(`Ona tili Q${i + 1} has duplicate options`);
+    }
+    const correct = q.options.filter((o) => o.is_correct).length;
+    if (correct !== 1) {
+      throw new Error(`Ona tili Q${i + 1} must have exactly 1 correct option, got ${correct}`);
+    }
+  });
 }
 
+const ALL_QUESTIONS = [...VARIANTLI_QUESTIONS, ...ONA_TILI_EXTRA_265];
 validateAll();
+
+function appendQuestions(tx, testId, questions, startIndex = 0) {
+  const insertQ = tx.prepare(
+    `INSERT INTO questions (test_id, order_index, question_text, code_snippet, image_url, explanation, points)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  );
+  const insertOpt = tx.prepare(
+    `INSERT INTO options (question_id, label, option_text, is_correct)
+     VALUES (?, ?, ?, ?)`
+  );
+
+  questions.forEach((q, idx) => {
+    const qRes = insertQ.run(
+      testId,
+      startIndex + idx,
+      q.question_text,
+      q.code_snippet || '',
+      q.image_url || '',
+      q.explanation || '',
+      q.points
+    );
+    const qId = Number(qRes.lastInsertRowid);
+    for (const opt of q.options) {
+      insertOpt.run(qId, opt.label, opt.option_text, opt.is_correct ? 1 : 0);
+    }
+  });
+}
 
 export function ensureOnaTiliSeeded(db) {
   const existing = db
     .prepare("SELECT id FROM tests WHERE title LIKE 'Ona tili va adabiyot — Milliy Sertifikat%' LIMIT 1")
     .get();
   if (existing) {
-    return existing.id;
+    const currentCount = Number(
+      db.prepare('SELECT COUNT(*) AS cnt FROM questions WHERE test_id = ?').get(existing.id).cnt
+    );
+    if (currentCount >= ALL_QUESTIONS.length) {
+      return existing.id;
+    }
+    return runInTransaction((tx) => {
+      tx.prepare(
+        `UPDATE tests
+         SET title = ?, description = ?, time_limit_minutes = ?, updated_at = datetime('now')
+         WHERE id = ?`
+      ).run(
+        VARIANTLI_META.title,
+        VARIANTLI_META.description,
+        VARIANTLI_META.time_limit_minutes,
+        existing.id
+      );
+      appendQuestions(tx, existing.id, ALL_QUESTIONS.slice(currentCount), currentCount);
+      return existing.id;
+    });
   }
 
   const superadmin = db
@@ -1001,32 +1080,7 @@ export function ensureOnaTiliSeeded(db) {
         creatorId
       );
     const testId = Number(info.lastInsertRowid);
-
-    const insertQ = tx.prepare(
-      `INSERT INTO questions (test_id, order_index, question_text, code_snippet, image_url, explanation, points)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
-    );
-    const insertOpt = tx.prepare(
-      `INSERT INTO options (question_id, label, option_text, is_correct)
-       VALUES (?, ?, ?, ?)`
-    );
-
-    VARIANTLI_QUESTIONS.forEach((q, idx) => {
-      const qRes = insertQ.run(
-        testId,
-        idx,
-        q.question_text,
-        q.code_snippet || '',
-        q.image_url || '',
-        q.explanation || '',
-        q.points
-      );
-      const qId = Number(qRes.lastInsertRowid);
-      for (const opt of q.options) {
-        insertOpt.run(qId, opt.label, opt.option_text, opt.is_correct ? 1 : 0);
-      }
-    });
-
+    appendQuestions(tx, testId, ALL_QUESTIONS, 0);
     return testId;
   });
 }
@@ -1095,6 +1149,6 @@ if (isDirectRun) {
   const db = getDb();
   const vId = ensureOnaTiliSeeded(db);
   const cId = ensureOnaTiliClosedTestSeeded(db);
-  console.log(`Ona tili Variantli Test ID: ${vId} (${VARIANTLI_QUESTIONS.length} Qs, 59.1 pts)`);
+  console.log(`Ona tili Variantli Test ID: ${vId} (${ALL_QUESTIONS.length} Qs)`);
   console.log(`Ona tili Yopiq Test ID: ${cId} (${CLOSED_QUESTIONS.length} items, 40.9 pts)`);
 }
