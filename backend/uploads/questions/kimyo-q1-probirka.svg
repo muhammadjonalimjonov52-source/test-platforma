@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 210" width="380" height="210" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="380" height="210" fill="#ffffff" rx="10" stroke="#e2e8f0"/>
+  <!-- Reagent label -->
+  <text x="190" y="28" font-size="15" font-weight="600" fill="#0f172a" text-anchor="middle">H₂SO₄ (suyul.)</text>
+  <line x1="190" y1="35" x2="190" y2="56" stroke="#0f172a" stroke-width="1.8"/>
+  <polygon points="190,62 185,53 195,53" fill="#0f172a"/>
+  <!-- Test tube 1: Na2SO3 -->
+  <g transform="translate(88,68)">
+    <path d="M 0 0 L 0 86 A 14 14 0 0 0 28 86 L 28 0 Z" fill="#f8fafc" stroke="#1e293b" stroke-width="2"/>
+    <line x1="-3" y1="0" x2="31" y2="0" stroke="#1e293b" stroke-width="2"/>
+    <g stroke="#64748b" stroke-width="1.1">
+      <line x1="21" y1="18" x2="28" y2="18"/><line x1="21" y1="30" x2="28" y2="30"/>
+      <line x1="21" y1="42" x2="28" y2="42"/><line x1="21" y1="54" x2="28" y2="54"/>
+      <line x1="21" y1="66" x2="28" y2="66"/><line x1="21" y1="78" x2="28" y2="78"/>
+    </g>
+    <text x="14" y="122" font-size="14" font-weight="600" font-style="italic" fill="#0f172a" text-anchor="middle">Na₂SO₃</text>
+  </g>
+  <!-- Test tube 2: FeS -->
+  <g transform="translate(176,68)">
+    <path d="M 0 0 L 0 86 A 14 14 0 0 0 28 86 L 28 0 Z" fill="#f8fafc" stroke="#1e293b" stroke-width="2"/>
+    <line x1="-3" y1="0" x2="31" y2="0" stroke="#1e293b" stroke-width="2"/>
+    <g stroke="#64748b" stroke-width="1.1">
+      <line x1="21" y1="18" x2="28" y2="18"/><line x1="21" y1="30" x2="28" y2="30"/>
+      <line x1="21" y1="42" x2="28" y2="42"/><line x1="21" y1="54" x2="28" y2="54"/>
+      <line x1="21" y1="66" x2="28" y2="66"/><line x1="21" y1="78" x2="28" y2="78"/>
+    </g>
+    <text x="14" y="122" font-size="14" font-weight="600" font-style="italic" fill="#0f172a" text-anchor="middle">FeS</text>
+  </g>
+  <!-- Test tube 3: Mg -->
+  <g transform="translate(264,68)">
+    <path d="M 0 0 L 0 86 A 14 14 0 0 0 28 86 L 28 0 Z" fill="#f8fafc" stroke="#1e293b" stroke-width="2"/>
+    <line x1="-3" y1="0" x2="31" y2="0" stroke="#1e293b" stroke-width="2"/>
+    <g stroke="#64748b" stroke-width="1.1">
+      <line x1="21" y1="18" x2="28" y2="18"/><line x1="21" y1="30" x2="28" y2="30"/>
+      <line x1="21" y1="42" x2="28" y2="42"/><line x1="21" y1="54" x2="28" y2="54"/>
+      <line x1="21" y1="66" x2="28" y2="66"/><line x1="21" y1="78" x2="28" y2="78"/>
+    </g>
+    <text x="14" y="122" font-size="14" font-weight="600" font-style="italic" fill="#0f172a" text-anchor="middle">Mg</text>
+  </g>
+</svg>

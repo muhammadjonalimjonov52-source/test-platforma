@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 220" width="560" height="220" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="560" height="220" fill="#ffffff" rx="10" stroke="#e2e8f0"/>
+  <!-- Number line: -4 to +7 (12 points), step = 40px, -4 at x=60, 0 at x=220, +7 at x=500; y=106 -->
+  <line x1="24" y1="106" x2="536" y2="106" stroke="#0f172a" stroke-width="1.8"/>
+  <!-- Ticks and labels -->
+  <g stroke="#0f172a" stroke-width="1.4">
+    <line x1="60" y1="102" x2="60" y2="110"/>
+    <line x1="100" y1="102" x2="100" y2="110"/>
+    <line x1="140" y1="102" x2="140" y2="110"/>
+    <line x1="180" y1="102" x2="180" y2="110"/>
+    <line x1="220" y1="102" x2="220" y2="110"/>
+    <line x1="260" y1="102" x2="260" y2="110"/>
+    <line x1="300" y1="102" x2="300" y2="110"/>
+    <line x1="340" y1="102" x2="340" y2="110"/>
+    <line x1="380" y1="102" x2="380" y2="110"/>
+    <line x1="420" y1="102" x2="420" y2="110"/>
+    <line x1="460" y1="102" x2="460" y2="110"/>
+    <line x1="500" y1="102" x2="500" y2="110"/>
+  </g>
+  <g font-size="13.5" fill="#0f172a" text-anchor="middle">
+    <text x="60" y="96">-4</text>
+    <text x="100" y="96">-3</text>
+    <text x="140" y="96">-2</text>
+    <text x="180" y="96">-1</text>
+    <text x="220" y="96">0</text>
+    <text x="260" y="96">+1</text>
+    <text x="300" y="96">+2</text>
+    <text x="340" y="96">+3</text>
+    <text x="380" y="96">+4</text>
+    <text x="420" y="96">+5</text>
+    <text x="460" y="96">+6</text>
+    <text x="500" y="96">+7</text>
+  </g>
+
+  <!-- TOP OUTER: +6 e- (+4 -> -2) -->
+  <polyline points="380,82 380,44 140,44 140,73" fill="none" stroke="#1e293b" stroke-width="1.5"/>
+  <polygon points="140,79 135.5,70 144.5,70" fill="#1e293b"/>
+  <text x="260" y="38" font-size="14" font-style="italic" fill="#0f172a" text-anchor="middle">+6 e⁻</text>
+
+  <!-- TOP INNER: z e- (0 -> -4) -->
+  <polyline points="220,82 220,62 60,62 60,73" fill="none" stroke="#1e293b" stroke-width="1.5"/>
+  <polygon points="60,79 55.5,70 64.5,70" fill="#1e293b"/>
+  <text x="108" y="56" font-size="14" font-style="italic" fill="#0f172a" text-anchor="middle">z e⁻</text>
+
+  <!-- BOTTOM 1: -3 e- (0 -> +3) -->
+  <polyline points="220,108 220,132 340,132 340,115" fill="none" stroke="#1e293b" stroke-width="1.5"/>
+  <polygon points="340,109 335.5,118 344.5,118" fill="#1e293b"/>
+  <text x="280" y="128" font-size="14" font-style="italic" fill="#0f172a" text-anchor="middle">-3 e⁻</text>
+
+  <!-- BOTTOM 2: x e- (-2 -> +4) -->
+  <polyline points="140,108 140,158 380,158 380,115" fill="none" stroke="#1e293b" stroke-width="1.5"/>
+  <polygon points="380,109 375.5,118 384.5,118" fill="#1e293b"/>
+  <text x="260" y="153" font-size="14" font-style="italic" fill="#0f172a" text-anchor="middle">x e⁻</text>
+
+  <!-- BOTTOM 3: y e- (-3 -> +5) -->
+  <polyline points="100,108 100,186 420,186 420,115" fill="none" stroke="#1e293b" stroke-width="1.5"/>
+  <polygon points="420,109 415.5,118 424.5,118" fill="#1e293b"/>
+  <text x="240" y="181" font-size="14" font-style="italic" fill="#0f172a" text-anchor="middle">y e⁻</text>
+</svg>

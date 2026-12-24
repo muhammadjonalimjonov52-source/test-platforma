@@ -16,12 +16,32 @@ backend/data/*.db
 backend/data/*.db-wal
 backend/data/*.db-shm
 
-# User-uploaded images (keep Tarix & Ona tili built-in SVG assets)
+# User-uploaded images (keep built-in Milliy Sertifikat SVG assets)
 backend/uploads/questions/*
 !backend/uploads/questions/tarix-q17-xarita.svg
 !backend/uploads/questions/tarix-q20-venn.svg
 !backend/uploads/questions/ona-tili-q4-manodosh.svg
 !backend/uploads/questions/ona-tili-q36-manodosh.svg
+!backend/uploads/questions/mat-q27-parallelogram.svg
+!backend/uploads/questions/mat-q33-silindr.svg
+!backend/uploads/questions/mat-q38-parabola.svg
+!backend/uploads/questions/mat-q39-hosila.svg
+!backend/uploads/questions/mat-q41-aylana.svg
+!backend/uploads/questions/mat-q42-kvadrat.svg
+!backend/uploads/questions/mat-q43-urinma.svg
+!backend/uploads/questions/mat-q45-kabel.svg
+!backend/uploads/questions/bio-q1-venn.svg
+!backend/uploads/questions/bio-q3-xloroplast.svg
+!backend/uploads/questions/bio-q19-hayvonlar.svg
+!backend/uploads/questions/bio-q20-muskul.svg
+!backend/uploads/questions/kimyo-q1-probirka.svg
+!backend/uploads/questions/kimyo-q2-grafik.svg
+!backend/uploads/questions/kimyo-q12-redox.svg
+!backend/uploads/questions/kimyo-q14-tajriba.svg
+!backend/uploads/questions/kimyo-q21-trans.svg
+!backend/uploads/questions/kimyo-q28-lakmus.svg
+!backend/uploads/questions/kimyo-q31-kno3.svg
+!backend/uploads/questions/kimyo-q32-ch3cooh.svg
 backend/uploads/ai/*
 
 # Logs & OS junk

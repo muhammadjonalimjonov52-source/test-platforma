@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 220" width="380" height="220" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="380" height="220" fill="#ffffff" rx="10" stroke="#e2e8f0"/>
+  <!-- Outer chloroplast membrane -->
+  <ellipse cx="195" cy="112" rx="135" ry="74" fill="#bbf7d0" stroke="#166534" stroke-width="3"/>
+  <!-- Inner membrane -->
+  <ellipse cx="195" cy="112" rx="124" ry="64" fill="#ecfdf5" stroke="#15803d" stroke-width="1.8"/>
+  <!-- Stroma label pointer B -->
+  <text x="86" y="198" font-size="17" font-weight="700" font-style="italic" fill="#0f172a">B</text>
+  <line x1="98" y1="184" x2="142" y2="148" stroke="#0f172a" stroke-width="1.6"/>
+  <circle cx="142" cy="148" r="2.8" fill="#0f172a"/>
+  <!-- Grana stacks (thylakoids) -->
+  <g fill="#15803d" stroke="#14532d" stroke-width="1.2">
+    <!-- Stack 1 -->
+    <rect x="115" y="114" width="38" height="9" rx="4"/>
+    <rect x="115" y="103" width="38" height="9" rx="4"/>
+    <rect x="115" y="92" width="38" height="9" rx="4"/>
+    <rect x="115" y="81" width="38" height="9" rx="4"/>
+    <!-- Stack 2 -->
+    <rect x="180" y="122" width="42" height="9" rx="4"/>
+    <rect x="180" y="111" width="42" height="9" rx="4"/>
+    <rect x="180" y="100" width="42" height="9" rx="4"/>
+    <rect x="180" y="89" width="42" height="9" rx="4"/>
+    <rect x="180" y="78" width="42" height="9" rx="4"/>
+    <!-- Stack 3 -->
+    <rect x="248" y="118" width="38" height="9" rx="4"/>
+    <rect x="248" y="107" width="38" height="9" rx="4"/>
+    <rect x="248" y="96" width="38" height="9" rx="4"/>
+  </g>
+  <!-- Lamellae connecting grana -->
+  <line x1="153" y1="96" x2="180" y2="104" stroke="#15803d" stroke-width="4"/>
+  <line x1="153" y1="118" x2="180" y2="116" stroke="#15803d" stroke-width="4"/>
+  <line x1="222" y1="104" x2="248" y2="111" stroke="#15803d" stroke-width="4"/>
+  <!-- Label A pointing to granum/thylakoid -->
+  <text x="64" y="42" font-size="17" font-weight="700" font-style="italic" fill="#0f172a">A</text>
+  <line x1="78" y1="44" x2="122" y2="82" stroke="#0f172a" stroke-width="1.6"/>
+  <circle cx="122" cy="82" r="2.8" fill="#0f172a"/>
+  <text x="195" y="210" font-size="12" fill="#475569" text-anchor="middle">Xloroplast tuzilishi</text>
+</svg>

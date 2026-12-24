@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 260" width="380" height="260" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="380" height="260" fill="#ffffff" rx="10" stroke="#e2e8f0"/>
+  <!-- Stand base & rod -->
+  <rect x="34" y="220" width="128" height="10" rx="2" fill="#475569"/>
+  <rect x="76" y="22" width="10" height="200" fill="#64748b"/>
+  <!-- Clamp -->
+  <rect x="72" y="64" width="66" height="8" rx="2" fill="#475569"/>
+  <circle cx="136" cy="68" r="7" fill="#cbd5e1" stroke="#334155" stroke-width="1.6"/>
+  <!-- Vertical test tube -->
+  <path d="M 150 38 L 150 162 A 22 22 0 0 0 194 162 L 194 38 Z" fill="#f8fafc" stroke="#1e293b" stroke-width="2.2"/>
+  <!-- Molten salt X -->
+  <path d="M 151 124 L 151 162 A 21 21 0 0 0 193 162 L 193 124 Z" fill="#bae6fd" opacity="0.85"/>
+  <!-- Glowing coal piece floating/reacting -->
+  <ellipse cx="172" cy="122" rx="10" ry="6" fill="#1e293b"/>
+  <circle cx="172" cy="121" r="4" fill="#f97316" opacity="0.85"/>
+  <!-- Flame + spirit lamp underneath -->
+  <path d="M 172 190 C 163 200, 166 208, 172 210 C 178 208, 181 200, 172 190 Z" fill="#38bdf8"/>
+  <path d="M 142 210 L 202 210 L 210 236 L 134 236 Z" fill="#e2e8f0" stroke="#334155" stroke-width="1.6"/>
+  <!-- Label pointers -->
+  <line x1="184" y1="121" x2="226" y2="121" stroke="#0f172a" stroke-width="1.4"/>
+  <text x="232" y="125" font-size="13.5" font-weight="600" fill="#0f172a">ko‘mir bo‘lagi</text>
+  <line x1="186" y1="150" x2="226" y2="150" stroke="#0f172a" stroke-width="1.4"/>
+  <text x="232" y="154" font-size="13.5" font-weight="600" fill="#0f172a">suyuqlantirilgan x tuz</text>
+</svg>

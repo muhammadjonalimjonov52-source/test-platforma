@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 200" width="420" height="200" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="420" height="200" fill="#ffffff" rx="10" stroke="#e2e8f0"/>
+  <text x="148" y="34" font-size="15" font-weight="600" fill="#0f172a" text-anchor="middle">Hayvon</text>
+  <text x="272" y="34" font-size="15" font-weight="600" fill="#0f172a" text-anchor="middle">O‘simlik</text>
+  <ellipse cx="152" cy="112" rx="108" ry="62" fill="#e0e7ff" fill-opacity="0.65" stroke="#1e293b" stroke-width="2"/>
+  <ellipse cx="268" cy="112" rx="108" ry="62" fill="#dbeafe" fill-opacity="0.55" stroke="#1e293b" stroke-width="2"/>
+  <text x="115" y="118" font-size="19" font-weight="700" fill="#0f172a" text-anchor="middle">I</text>
+  <text x="305" y="118" font-size="19" font-weight="700" fill="#0f172a" text-anchor="middle">II</text>
+  <text x="210" y="118" font-size="19" font-weight="700" fill="#0f172a" text-anchor="middle">III</text>
+</svg>

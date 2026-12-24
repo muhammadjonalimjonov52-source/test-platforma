@@ -19,6 +19,20 @@ function stripPunctSpaces(str) {
   return normalizeUzbekText(str).replace(/\s+/g, '');
 }
 
+function normalizeFormulaText(str) {
+  return normalizeUzbekText(str)
+    .replace(/[\u2212\u2013\u2014]/g, '-')
+    .replace(/(\d),(\d)/g, '$1.$2')
+    .replace(/[×·]/g, '*')
+    .replace(/\s+x\s+/g, '*')
+    .replace(/→|->|↔/g, '=')
+    .replace(/π/g, 'pi')
+    .replace(/√\(([^)]+)\)/g, 'sqrt($1)')
+    .replace(/√(\d+)/g, 'sqrt($1)')
+    .replace(/[°$]/g, '')
+    .replace(/\s+/g, '');
+}
+
 function gradeShortAnswer(userAnswer, acceptedSpec, usedPairs) {
   const norm = normalizeUzbekText(userAnswer);
   if (!norm) return { isCorrect: false };
@@ -28,9 +42,15 @@ function gradeShortAnswer(userAnswer, acceptedSpec, usedPairs) {
 
   if (Array.isArray(spec.exact) && spec.exact.length > 0) {
     const compactUser = stripPunctSpaces(userAnswer);
+    const formulaUser = normalizeFormulaText(userAnswer);
     for (const candidate of spec.exact) {
       const normCand = normalizeUzbekText(candidate);
-      if (norm === normCand || compactUser === stripPunctSpaces(candidate)) {
+      const formulaCand = normalizeFormulaText(candidate);
+      if (
+        norm === normCand ||
+        compactUser === stripPunctSpaces(candidate) ||
+        (formulaUser && formulaUser === formulaCand)
+      ) {
         if (pairGroup) {
           const canonical = normCand.includes('talm')
             ? 'talmeh'

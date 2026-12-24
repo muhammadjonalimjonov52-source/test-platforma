@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 280" width="360" height="280" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="360" height="280" fill="#ffffff" rx="10" stroke="#e2e8f0"/>
+  <!-- Scale: O=(60,220), 1 unit = 12px => (6,0)=(132,220), (0,8)=(60,124), M=(12,12)=(204,76)? Wait too big -> use 9px:
+       O=(65,220), (6,0)=(119,220), (0,8)=(65,148), M=(12,12)=(173,112), r=108 -->
+  <!-- Axes -->
+  <line x1="65" y1="220" x2="315" y2="220" stroke="#0f172a" stroke-width="1.8"/>
+  <polygon points="320,220 311,215 311,225" fill="#0f172a"/>
+  <text x="323" y="224" font-size="14" font-style="italic" fill="#0f172a">x</text>
+
+  <line x1="65" y1="220" x2="65" y2="18" stroke="#0f172a" stroke-width="1.8"/>
+  <polygon points="65,13 60,22 70,22" fill="#0f172a"/>
+  <text x="48" y="24" font-size="14" font-style="italic" fill="#0f172a">y</text>
+
+  <!-- Excircle tangent at A(0,12), C(12,0), B on segment (6,0)-(0,8) -->
+  <!-- exact tangent point B of excircle (12,12) r=12 with line 4x+3y=24: (2.4, 4.8) -> (86.6, 176.8) -->
+  <circle cx="173" cy="112" r="108" fill="#f8fafc" stroke="#0f172a" stroke-width="2.1"/>
+  <!-- Line connecting (0,8) and (6,0) -->
+  <line x1="65" y1="148" x2="119" y2="220" stroke="#0f172a" stroke-width="2"/>
+  <!-- Points -->
+  <circle cx="173" cy="112" r="3" fill="#0f172a"/>
+  <circle cx="65" cy="112" r="3" fill="#0f172a"/>
+  <circle cx="173" cy="220" r="3" fill="#0f172a"/>
+  <circle cx="86.6" cy="176.8" r="3" fill="#0f172a"/>
+  <circle cx="65" cy="148" r="2.6" fill="#334155"/>
+  <circle cx="119" cy="220" r="2.6" fill="#334155"/>
+  <!-- Labels -->
+  <text x="47" y="236" font-size="14" font-style="italic" fill="#0f172a">O</text>
+  <text x="47" y="117" font-size="14" font-weight="600" fill="#0f172a">A</text>
+  <text x="50" y="153" font-size="13" fill="#0f172a">8</text>
+  <text x="115" y="238" font-size="13" fill="#0f172a">6</text>
+  <text x="167" y="238" font-size="14" font-weight="600" fill="#0f172a">C</text>
+  <text x="92" y="173" font-size="14" font-weight="600" fill="#0f172a">B</text>
+  <text x="148" y="102" font-size="14" font-style="italic" fill="#0f172a">M(x; y)</text>
+  <text x="72" y="264" font-size="12" fill="#64748b">Aylana Oy ga A da, Ox ga C da va (6;0)–(0;8) kesmaga B da urinadi</text>
+</svg>

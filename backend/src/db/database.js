@@ -9,6 +9,18 @@ import {
   ensureOnaTiliSeeded,
   ensureOnaTiliClosedTestSeeded
 } from './seedOnaTiliMilliySertifikat.js';
+import {
+  ensureMatematikaSeeded,
+  ensureMatematikaClosedTestSeeded
+} from './seedMatematikaMilliySertifikat.js';
+import {
+  ensureBiologiyaSeeded,
+  ensureBiologiyaClosedTestSeeded
+} from './seedBiologiyaMilliySertifikat.js';
+import {
+  ensureKimyoSeeded,
+  ensureKimyoClosedTestSeeded
+} from './seedKimyoMilliySertifikat.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -252,4 +264,10 @@ function seedSuperadminAndDemoTest(db) {
   ensureTarixMilliySertifikatSeeded(db);
   ensureOnaTiliSeeded(db);
   ensureOnaTiliClosedTestSeeded(db);
+  ensureMatematikaSeeded(db);
+  ensureMatematikaClosedTestSeeded(db);
+  ensureBiologiyaSeeded(db);
+  ensureBiologiyaClosedTestSeeded(db);
+  ensureKimyoSeeded(db);
+  ensureKimyoClosedTestSeeded(db);
 }
