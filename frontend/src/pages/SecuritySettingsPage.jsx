@@ -306,6 +306,21 @@ export default function SecuritySettingsPage() {
           </div>
         </div>
 
+        <div className="alert alert-info" style={{ marginTop: 16, marginBottom: 0 }}>
+          <ShieldAlert size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+          <div style={{ fontSize: 13, lineHeight: 1.55 }}>
+            <strong>Telefonlarda skrinshot himoyasi:</strong> 3 barmoq bilan surish, ko'p barmoqli
+            jest (<code>touchcancel</code>), ovoz tugmalari, ekran bo'lish (Split-Screen), ilovadan chiqish va
+            ekran qisqarishida <strong>0ms qora ekran</strong> ishga tushadi hamda har bir savol
+            ustida F.I.O + <code>@username</code> + vaqt suv belgisi ko'rinadi.
+            <br />
+            <em>Eslatma:</em> Android va iOS brauzerlari xavfsizlik sabab jismoniy{' '}
+            <strong>Power + Volume Down</strong> tugmalari bosilishini veb-saytga bildirmaydi —
+            buni 100% OS darajasida bloklash uchun alohida Android APK (<code>FLAG_SECURE</code>)
+            kerak bo'ladi.
+          </div>
+        </div>
+
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 18 }}>
           <button
             type="button"

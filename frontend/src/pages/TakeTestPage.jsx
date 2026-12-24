@@ -56,6 +56,9 @@ export default function TakeTestPage() {
   const [tabSwitches, setTabSwitches] = useState(0);
   const [blackoutReason, setBlackoutReason] = useState(''); // '' | 'screenshot' | 'blur'
   const [violationModal, setViolationModal] = useState(null); // { count, max, level }
+  const [watermarkTime, setWatermarkTime] = useState(() =>
+    new Date().toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit' })
+  );
 
   const startedAtRef = useRef(new Date().toISOString());
   const autoSubmittedRef = useRef(false);
@@ -64,6 +67,25 @@ export default function TakeTestPage() {
   const lastSwitchAtRef = useRef(0);
   const lastCopyToastRef = useRef(0);
   const screenshotTimerRef = useRef(null);
+  const instantShieldRef = useRef(null);
+  const lastMultiTouchAtRef = useRef(0);
+  const baselineHeightRef = useRef(typeof window !== 'undefined' ? window.innerHeight : 0);
+  const lastOrientationRef = useRef(
+    typeof window !== 'undefined' ? window.innerWidth > window.innerHeight : false
+  );
+
+  const activateInstantShield = useCallback(() => {
+    instantShieldRef.current?.classList.add('active');
+  }, []);
+
+  const clearBlackout = useCallback(() => {
+    if (screenshotTimerRef.current) {
+      clearTimeout(screenshotTimerRef.current);
+      screenshotTimerRef.current = null;
+    }
+    instantShieldRef.current?.classList.remove('active');
+    setBlackoutReason('');
+  }, []);
 
   const isActive = phase === 'active' && Boolean(test);
   const preventCopy = isActive && test.prevent_copy !== false;
@@ -110,7 +132,16 @@ export default function TakeTestPage() {
       startedAtRef.current = new Date().toISOString();
       const mins = loaded.effective_time_limit_minutes || loaded.time_limit_minutes || 30;
       setSecondsLeft(mins * 60);
+      baselineHeightRef.current = window.innerHeight;
+      lastOrientationRef.current = window.innerWidth > window.innerHeight;
       setPhase('active');
+      if (loaded.screenshot_protection !== false) {
+        try {
+          document.documentElement.requestFullscreen?.().catch(() => {});
+        } catch {
+          // Fullscreen is optional (not supported in all mobile browsers like iOS Safari)
+        }
+      }
     } catch (err) {
       setError(err.message);
       notify(err.message, 'error');
@@ -123,8 +154,17 @@ export default function TakeTestPage() {
   useEffect(() => {
     if (!isActive || !screenshotProtection) return undefined;
     document.body.classList.add('exam-mode-active');
+    const clockTimer = setInterval(() => {
+      setWatermarkTime(
+        new Date().toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit' })
+      );
+    }, 30000);
     return () => {
+      clearInterval(clockTimer);
       document.body.classList.remove('exam-mode-active');
+      if (document.fullscreenElement) {
+        document.exitFullscreen?.().catch(() => {});
+      }
     };
   }, [isActive, screenshotProtection]);
 
@@ -142,7 +182,10 @@ export default function TakeTestPage() {
       setSubmitting(true);
       setShowConfirm(false);
       setViolationModal(null);
-      setBlackoutReason('');
+      clearBlackout();
+      if (document.fullscreenElement) {
+        document.exitFullscreen?.().catch(() => {});
+      }
 
       const finalSwitches =
         overrideTabSwitches !== null ? overrideTabSwitches : tabSwitchesRef.current;
@@ -174,12 +217,13 @@ export default function TakeTestPage() {
         notify(err.message, 'error');
       }
     },
-    [test, answers, navigate, notify]
+    [test, answers, navigate, notify, clearBlackout]
   );
 
-  // Trigger blackout shield when PrintScreen / screenshot combo is pressed
+  // Trigger blackout shield synchronously (0ms) when screenshot / 3-finger / volume gesture happens
   const triggerScreenshotBlackout = useCallback(() => {
     if (!screenshotProtection || submittingRef.current) return;
+    activateInstantShield();
     try {
       navigator.clipboard?.writeText('').catch(() => {});
     } catch {
@@ -190,16 +234,18 @@ export default function TakeTestPage() {
       clearTimeout(screenshotTimerRef.current);
     }
     screenshotTimerRef.current = setTimeout(() => {
+      instantShieldRef.current?.classList.remove('active');
       setBlackoutReason((prev) => (prev === 'screenshot' ? '' : prev));
-    }, 2200);
+    }, 2400);
     notify('Skrinshot olish taqiqlangan! Ekran qoraytirildi.', 'error');
-  }, [screenshotProtection, notify]);
+  }, [screenshotProtection, notify, activateInstantShield]);
 
   // Register tab / window switch violation (3-strike policy)
   const recordTabSwitch = useCallback(() => {
     if (!isActive || submittingRef.current || autoSubmittedRef.current) return;
 
     if (screenshotProtection) {
+      activateInstantShield();
       setBlackoutReason('blur');
     }
 
@@ -236,9 +282,9 @@ export default function TakeTestPage() {
         level: 'penalized'
       });
     }
-  }, [isActive, screenshotProtection, maxTabSwitches, submitAttempt]);
+  }, [isActive, screenshotProtection, maxTabSwitches, submitAttempt, activateInstantShield]);
 
-  // Anti-copy & PrintScreen / DevTools keyboard guards (active phase only)
+  // Anti-copy, PrintScreen, DevTools & MOBILE screenshot / gesture guards (active phase only)
   useEffect(() => {
     if (!isActive) return undefined;
 
@@ -264,6 +310,18 @@ export default function TakeTestPage() {
       e.preventDefault();
     };
 
+    const isVolumeKey = (e) => {
+      const k = e.key || '';
+      return (
+        k === 'AudioVolumeDown' ||
+        k === 'AudioVolumeUp' ||
+        k === 'VolumeDown' ||
+        k === 'VolumeUp' ||
+        e.keyCode === 174 ||
+        e.keyCode === 175
+      );
+    };
+
     const onKeyDown = (e) => {
       const key = String(e.key || '').toLowerCase();
       const ctrlOrMeta = e.ctrlKey || e.metaKey;
@@ -271,6 +329,7 @@ export default function TakeTestPage() {
       if (
         e.key === 'PrintScreen' ||
         e.keyCode === 44 ||
+        isVolumeKey(e) ||
         (ctrlOrMeta && e.shiftKey && (key === 's' || key === '3' || key === '4' || key === '5'))
       ) {
         e.preventDefault();
@@ -291,19 +350,67 @@ export default function TakeTestPage() {
     };
 
     const onKeyUp = (e) => {
-      if (e.key === 'PrintScreen' || e.keyCode === 44) {
+      if (e.key === 'PrintScreen' || e.keyCode === 44 || isVolumeKey(e)) {
+        triggerScreenshotBlackout();
+      }
+    };
+
+    // Mobile 3-finger screenshot gesture & multi-touch OS-intercept detection
+    const onTouchStartOrMove = (e) => {
+      if (!screenshotProtection || !e.touches) return;
+      if (e.touches.length >= 2) {
+        lastMultiTouchAtRef.current = Date.now();
+      }
+      if (e.touches.length >= 3) {
+        triggerScreenshotBlackout();
+      }
+    };
+
+    const onTouchCancel = () => {
+      if (!screenshotProtection) return;
+      if (Date.now() - lastMultiTouchAtRef.current < 800) {
         triggerScreenshotBlackout();
       }
     };
 
     const onVisibilityChange = () => {
       if (document.hidden) {
+        if (screenshotProtection) activateInstantShield();
         recordTabSwitch();
       }
     };
 
     const onWindowBlur = () => {
+      if (screenshotProtection) activateInstantShield();
       recordTabSwitch();
+    };
+
+    const onPageHideOrFreeze = () => {
+      if (screenshotProtection) activateInstantShield();
+      recordTabSwitch();
+    };
+
+    const onOrientationChange = () => {
+      setTimeout(() => {
+        baselineHeightRef.current = window.innerHeight;
+        lastOrientationRef.current = window.innerWidth > window.innerHeight;
+      }, 250);
+    };
+
+    const onViewportResize = () => {
+      if (!screenshotProtection) return;
+      const isLandscape = window.innerWidth > window.innerHeight;
+      if (isLandscape !== lastOrientationRef.current) {
+        lastOrientationRef.current = isLandscape;
+        baselineHeightRef.current = window.innerHeight;
+        return;
+      }
+      const baseline = baselineHeightRef.current || window.innerHeight;
+      if (baseline > 0 && window.innerHeight < baseline * 0.8) {
+        triggerScreenshotBlackout();
+      } else if (window.innerHeight > baseline) {
+        baselineHeightRef.current = window.innerHeight;
+      }
     };
 
     document.addEventListener('copy', onCopyCutPaste);
@@ -312,10 +419,18 @@ export default function TakeTestPage() {
     document.addEventListener('contextmenu', onContextMenu);
     document.addEventListener('selectstart', onSelectStart);
     document.addEventListener('dragstart', onDragStart);
+    document.addEventListener('touchstart', onTouchStartOrMove, { capture: true, passive: true });
+    document.addEventListener('touchmove', onTouchStartOrMove, { capture: true, passive: true });
+    document.addEventListener('touchcancel', onTouchCancel, { capture: true, passive: true });
     window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('keyup', onKeyUp, true);
     document.addEventListener('visibilitychange', onVisibilityChange);
+    document.addEventListener('freeze', onPageHideOrFreeze);
+    window.addEventListener('pagehide', onPageHideOrFreeze);
     window.addEventListener('blur', onWindowBlur);
+    window.addEventListener('orientationchange', onOrientationChange);
+    window.addEventListener('resize', onViewportResize);
+    window.visualViewport?.addEventListener('resize', onViewportResize);
 
     return () => {
       if (screenshotTimerRef.current) clearTimeout(screenshotTimerRef.current);
@@ -325,12 +440,28 @@ export default function TakeTestPage() {
       document.removeEventListener('contextmenu', onContextMenu);
       document.removeEventListener('selectstart', onSelectStart);
       document.removeEventListener('dragstart', onDragStart);
+      document.removeEventListener('touchstart', onTouchStartOrMove, { capture: true });
+      document.removeEventListener('touchmove', onTouchStartOrMove, { capture: true });
+      document.removeEventListener('touchcancel', onTouchCancel, { capture: true });
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('keyup', onKeyUp, true);
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      document.removeEventListener('freeze', onPageHideOrFreeze);
+      window.removeEventListener('pagehide', onPageHideOrFreeze);
       window.removeEventListener('blur', onWindowBlur);
+      window.removeEventListener('orientationchange', onOrientationChange);
+      window.removeEventListener('resize', onViewportResize);
+      window.visualViewport?.removeEventListener('resize', onViewportResize);
     };
-  }, [isActive, preventCopy, showCopyBlockedToast, triggerScreenshotBlackout, recordTabSwitch]);
+  }, [
+    isActive,
+    preventCopy,
+    screenshotProtection,
+    showCopyBlockedToast,
+    triggerScreenshotBlackout,
+    recordTabSwitch,
+    activateInstantShield
+  ]);
 
   // Countdown timer
   useEffect(() => {
@@ -518,14 +649,19 @@ export default function TakeTestPage() {
   const answeredCount = questions.filter((q) => Boolean(answers[q.id])).length;
   const progressPct = Math.round((answeredCount / questions.length) * 100);
   const timerDanger = secondsLeft !== null && secondsLeft <= 60;
-  const watermarkLabel = `${user?.full_name || 'Test'} • @${user?.username || 'user'}`;
+  const watermarkLabel = `${user?.full_name || 'Test'} • @${user?.username || 'user'} • ${watermarkTime}`;
 
   return (
     <div className={`take-test-root ${preventCopy ? 'exam-protected' : ''}`}>
+      {/* Synchronous 0ms black overlay toggled directly via DOM ref (zero React render lag) */}
+      {screenshotProtection && (
+        <div ref={instantShieldRef} className="exam-instant-blackout" aria-hidden="true" />
+      )}
+
       {/* Subtle diagonal watermark layer */}
       {screenshotProtection && (
         <div className="exam-watermark" aria-hidden="true">
-          {Array.from({ length: 24 }).map((_, i) => (
+          {Array.from({ length: 30 }).map((_, i) => (
             <span key={i}>{watermarkLabel}</span>
           ))}
         </div>
@@ -550,7 +686,7 @@ export default function TakeTestPage() {
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={() => setBlackoutReason('')}
+                onClick={clearBlackout}
               >
                 Testga qaytish
               </button>
