@@ -10,8 +10,8 @@ const CONTACT_DEFAULTS = {
   location: 'Andijon • Namangan',
   bio: 'Oddiy lahzalar — unutilmas kadrlarda. Platforma bo‘yicha savol, taklif va hamkorlik uchun quyidagi rasmiy sahifalarim orqali bog‘lanishingiz mumkin.',
   telegram_label: 'Muhammadjon',
-  telegram_username: 'mukhammed_official',
-  telegram_url: 'https://t.me/mukhammed_official',
+  telegram_username: 'mukhammed_121',
+  telegram_url: 'https://t.me/mukhammed_121',
   instagram_username: 'mukhammed_official',
   instagram_url: 'https://instagram.com/mukhammed_official',
   phone: ''

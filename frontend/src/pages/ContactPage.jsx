@@ -106,8 +106,8 @@ const DEFAULT_CONTACT = {
   location: 'Andijon • Namangan',
   bio: 'Oddiy lahzalar — unutilmas kadrlarda. Platforma bo‘yicha savol, taklif va hamkorlik uchun quyidagi rasmiy sahifalarim orqali bog‘lanishingiz mumkin.',
   telegram_label: 'Muhammadjon',
-  telegram_username: 'mukhammed_official',
-  telegram_url: 'https://t.me/mukhammed_official',
+  telegram_username: 'mukhammed_121',
+  telegram_url: 'https://t.me/mukhammed_121',
   instagram_username: 'mukhammed_official',
   instagram_url: 'https://instagram.com/mukhammed_official',
   phone: ''
@@ -381,7 +381,7 @@ export default function ContactPage({ inAdmin = false, standalone = false }) {
                       className="input"
                       value={form.telegram_username}
                       onChange={(e) => setForm({ ...form, telegram_username: e.target.value })}
-                      placeholder="mukhammed_official"
+                      placeholder="mukhammed_121"
                     />
                   </div>
                   <div className="form-group">
@@ -391,7 +391,7 @@ export default function ContactPage({ inAdmin = false, standalone = false }) {
                       className="input"
                       value={form.telegram_url}
                       onChange={(e) => setForm({ ...form, telegram_url: e.target.value })}
-                      placeholder="https://t.me/mukhammed_official"
+                      placeholder="https://t.me/mukhammed_121"
                     />
                   </div>
 

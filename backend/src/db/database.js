@@ -136,11 +136,21 @@ export function initDatabase() {
     'Oddiy lahzalar — unutilmas kadrlarda. Platforma bo‘yicha savol, taklif va hamkorlik uchun quyidagi rasmiy sahifalarim orqali bog‘lanishingiz mumkin.'
   );
   ensureSetting.run('contact_telegram_label', 'Muhammadjon');
-  ensureSetting.run('contact_telegram_username', 'mukhammed_official');
-  ensureSetting.run('contact_telegram_url', 'https://t.me/mukhammed_official');
+  ensureSetting.run('contact_telegram_username', 'mukhammed_121');
+  ensureSetting.run('contact_telegram_url', 'https://t.me/mukhammed_121');
   ensureSetting.run('contact_instagram_username', 'mukhammed_official');
   ensureSetting.run('contact_instagram_url', 'https://instagram.com/mukhammed_official');
   ensureSetting.run('contact_phone', '');
+
+  // One-time safe migration if Telegram contact still holds previous placeholder handle
+  db.prepare(
+    `UPDATE settings SET value = 'mukhammed_121', updated_at = datetime('now')
+     WHERE key = 'contact_telegram_username' AND value = 'mukhammed_official'`
+  ).run();
+  db.prepare(
+    `UPDATE settings SET value = 'https://t.me/mukhammed_121', updated_at = datetime('now')
+     WHERE key = 'contact_telegram_url' AND value = 'https://t.me/mukhammed_official'`
+  ).run();
 
   dbInstance = db;
 

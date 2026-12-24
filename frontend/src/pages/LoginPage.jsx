@@ -164,7 +164,7 @@ export default function LoginPage() {
             </Link>
             <div className="auth-contact-links">
               <a
-                href="https://t.me/mukhammed_official"
+                href="https://t.me/mukhammed_121"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="auth-contact-chip"
