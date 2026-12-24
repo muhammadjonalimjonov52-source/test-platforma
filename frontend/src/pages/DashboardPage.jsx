@@ -11,7 +11,8 @@ import {
   ArrowRight,
   Clock,
   ShieldAlert,
-  Sparkles
+  Sparkles,
+  FileEdit
 } from 'lucide-react';
 import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -235,6 +236,16 @@ export default function DashboardPage({ mode = 'student' }) {
             </div>
           </Link>
         )}
+
+        <Link to={isAdminView ? '/admin/closed-tests' : '/closed-tests'} className="quick-card">
+          <div className="stat-icon amber">
+            <FileEdit size={20} />
+          </div>
+          <div>
+            <strong>Yopiq testlar to'plami</strong>
+            <span>Yozma javobli savollar (36–44) va AI Esse (45)</span>
+          </div>
+        </Link>
 
         <Link to={isAdminView ? '/admin/ai-chat' : '/ai-chat'} className="quick-card">
           <div className="stat-icon indigo">

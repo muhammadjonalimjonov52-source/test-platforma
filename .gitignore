@@ -16,10 +16,12 @@ backend/data/*.db
 backend/data/*.db-wal
 backend/data/*.db-shm
 
-# User-uploaded images (keep Tarix built-in SVG assets)
+# User-uploaded images (keep Tarix & Ona tili built-in SVG assets)
 backend/uploads/questions/*
 !backend/uploads/questions/tarix-q17-xarita.svg
 !backend/uploads/questions/tarix-q20-venn.svg
+!backend/uploads/questions/ona-tili-q4-manodosh.svg
+!backend/uploads/questions/ona-tili-q36-manodosh.svg
 backend/uploads/ai/*
 
 # Logs & OS junk

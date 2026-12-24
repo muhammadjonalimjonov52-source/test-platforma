@@ -9,7 +9,8 @@ import {
   Menu,
   X,
   GraduationCap,
-  Sparkles
+  Sparkles,
+  FileEdit
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 
@@ -83,6 +84,10 @@ export default function Layout({ children }) {
           <NavLink to="/tests" end className="nav-link" onClick={closeSidebar}>
             <FileText size={18} />
             <span>Testlar</span>
+          </NavLink>
+          <NavLink to="/closed-tests" className="nav-link" onClick={closeSidebar}>
+            <FileEdit size={18} />
+            <span>Yopiq testlar</span>
           </NavLink>
           <NavLink to="/my-results" className="nav-link" onClick={closeSidebar}>
             <Award size={18} />

@@ -13,7 +13,8 @@ import {
   ShieldCheck,
   ShieldAlert,
   GraduationCap,
-  Sparkles
+  Sparkles,
+  FileEdit
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 
@@ -85,6 +86,10 @@ export default function AdminLayout({ children }) {
           <NavLink to="/admin/tests" end className="nav-link" onClick={closeSidebar}>
             <FileText size={18} />
             <span>Testlar boshqaruvi</span>
+          </NavLink>
+          <NavLink to="/admin/closed-tests" className="nav-link" onClick={closeSidebar}>
+            <FileEdit size={18} />
+            <span>Yopiq testlar</span>
           </NavLink>
           <NavLink to="/admin/tests/new" className="nav-link" onClick={closeSidebar}>
             <PlusSquare size={18} />

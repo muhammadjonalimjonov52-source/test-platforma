@@ -21,6 +21,9 @@ import CertificateViewPage from './pages/CertificateViewPage.jsx';
 import VerifyCertificatePage from './pages/VerifyCertificatePage.jsx';
 import SecuritySettingsPage from './pages/SecuritySettingsPage.jsx';
 import AiChatPage from './pages/AiChatPage.jsx';
+import ClosedTestsPage from './pages/ClosedTestsPage.jsx';
+import TakeClosedTestPage from './pages/TakeClosedTestPage.jsx';
+import ClosedResultDetailPage from './pages/ClosedResultDetailPage.jsx';
 
 function PublicOnlyRoute({ children }) {
   const { user, loading } = useAuth();
@@ -169,6 +172,30 @@ export default function App() {
                 </StudentPage>
               }
             />
+            <Route
+              path="/closed-tests"
+              element={
+                <StudentPage>
+                  <ClosedTestsPage />
+                </StudentPage>
+              }
+            />
+            <Route
+              path="/closed-tests/:id/take"
+              element={
+                <StudentPage>
+                  <TakeClosedTestPage />
+                </StudentPage>
+              }
+            />
+            <Route
+              path="/closed-tests/results/:attemptId"
+              element={
+                <StudentPage>
+                  <ClosedResultDetailPage />
+                </StudentPage>
+              }
+            />
 
             {/* Separate Admin / Superadmin Panel */}
             <Route
@@ -248,6 +275,22 @@ export default function App() {
               element={
                 <AdminPage>
                   <AiChatPage inAdmin />
+                </AdminPage>
+              }
+            />
+            <Route
+              path="/admin/closed-tests"
+              element={
+                <AdminPage>
+                  <ClosedTestsPage inAdmin />
+                </AdminPage>
+              }
+            />
+            <Route
+              path="/admin/closed-tests/results/:attemptId"
+              element={
+                <AdminPage>
+                  <ClosedResultDetailPage inAdmin />
                 </AdminPage>
               }
             />

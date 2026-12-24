@@ -5,6 +5,10 @@ import { DatabaseSync } from 'node:sqlite';
 import bcrypt from 'bcryptjs';
 import { config } from '../config/env.js';
 import { ensureTarixMilliySertifikatSeeded } from './seedTarixMilliySertifikat.js';
+import {
+  ensureOnaTiliSeeded,
+  ensureOnaTiliClosedTestSeeded
+} from './seedOnaTiliMilliySertifikat.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -246,4 +250,6 @@ function seedSuperadminAndDemoTest(db) {
   }
 
   ensureTarixMilliySertifikatSeeded(db);
+  ensureOnaTiliSeeded(db);
+  ensureOnaTiliClosedTestSeeded(db);
 }

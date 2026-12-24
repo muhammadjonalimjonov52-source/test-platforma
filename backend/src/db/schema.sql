@@ -116,6 +116,56 @@ CREATE TABLE IF NOT EXISTS ai_chat_messages (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS closed_tests (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  category TEXT NOT NULL DEFAULT 'Ona tili va adabiyot',
+  time_limit_minutes INTEGER NOT NULL DEFAULT 90,
+  pass_percentage INTEGER NOT NULL DEFAULT 60,
+  is_published INTEGER NOT NULL DEFAULT 1,
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS closed_questions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  closed_test_id INTEGER NOT NULL REFERENCES closed_tests(id) ON DELETE CASCADE,
+  order_index INTEGER NOT NULL DEFAULT 0,
+  question_code TEXT NOT NULL,
+  question_type TEXT NOT NULL DEFAULT 'short_text' CHECK (question_type IN ('short_text', 'essay')),
+  prompt_text TEXT NOT NULL,
+  image_url TEXT NOT NULL DEFAULT '',
+  accepted_answers_json TEXT NOT NULL DEFAULT '{}',
+  display_answer TEXT NOT NULL DEFAULT '',
+  explanation TEXT NOT NULL DEFAULT '',
+  points REAL NOT NULL DEFAULT 1,
+  rubric_text TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS closed_attempts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  closed_test_id INTEGER NOT NULL REFERENCES closed_tests(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  score REAL NOT NULL DEFAULT 0,
+  total_points REAL NOT NULL DEFAULT 0,
+  percentage REAL NOT NULL DEFAULT 0,
+  passed INTEGER NOT NULL DEFAULT 0,
+  started_at TEXT NOT NULL DEFAULT (datetime('now')),
+  submitted_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS closed_attempt_answers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  closed_attempt_id INTEGER NOT NULL REFERENCES closed_attempts(id) ON DELETE CASCADE,
+  closed_question_id INTEGER NOT NULL REFERENCES closed_questions(id) ON DELETE CASCADE,
+  user_answer TEXT NOT NULL DEFAULT '',
+  awarded_points REAL NOT NULL DEFAULT 0,
+  is_correct INTEGER NOT NULL DEFAULT 0,
+  ai_feedback TEXT NOT NULL DEFAULT ''
+);
+
 CREATE INDEX IF NOT EXISTS idx_questions_test_id ON questions(test_id);
 CREATE INDEX IF NOT EXISTS idx_options_question_id ON options(question_id);
 CREATE INDEX IF NOT EXISTS idx_attempts_user_id ON attempts(user_id);
@@ -125,3 +175,7 @@ CREATE INDEX IF NOT EXISTS idx_certificates_user_id ON certificates(user_id);
 CREATE INDEX IF NOT EXISTS idx_certificates_code ON certificates(certificate_code);
 CREATE INDEX IF NOT EXISTS idx_ai_sessions_user_id ON ai_chat_sessions(user_id);
 CREATE INDEX IF NOT EXISTS idx_ai_messages_session_id ON ai_chat_messages(session_id);
+CREATE INDEX IF NOT EXISTS idx_closed_questions_test_id ON closed_questions(closed_test_id);
+CREATE INDEX IF NOT EXISTS idx_closed_attempts_user_id ON closed_attempts(user_id);
+CREATE INDEX IF NOT EXISTS idx_closed_attempts_test_id ON closed_attempts(closed_test_id);
+CREATE INDEX IF NOT EXISTS idx_closed_attempt_answers_attempt_id ON closed_attempt_answers(closed_attempt_id);
