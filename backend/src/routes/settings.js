@@ -9,7 +9,7 @@ function buildSecurityPayload(db) {
   const rows = db
     .prepare(
       `SELECT key, value FROM settings
-       WHERE key IN ('default_prevent_copy', 'default_screenshot_protection', 'default_max_tab_switches')`
+       WHERE key IN ('default_prevent_copy', 'default_screenshot_protection', 'default_camera_proctoring', 'default_max_tab_switches')`
     )
     .all();
   const map = new Map(rows.map((r) => [r.key, r.value]));
@@ -17,6 +17,7 @@ function buildSecurityPayload(db) {
   const globalSettings = {
     prevent_copy: map.get('default_prevent_copy') !== '0',
     screenshot_protection: map.get('default_screenshot_protection') !== '0',
+    camera_proctoring: map.get('default_camera_proctoring') !== '0',
     max_tab_switches:
       map.has('default_max_tab_switches') ? Number(map.get('default_max_tab_switches')) : 3
   };
@@ -24,7 +25,7 @@ function buildSecurityPayload(db) {
   const tests = db
     .prepare(
       `SELECT t.id, t.title, t.category, t.is_published,
-              t.prevent_copy, t.screenshot_protection, t.max_tab_switches,
+              t.prevent_copy, t.screenshot_protection, t.camera_proctoring, t.max_tab_switches,
               (SELECT COUNT(*) FROM questions q WHERE q.test_id = t.id) AS question_count
        FROM tests t
        ORDER BY t.created_at DESC, t.id DESC`
@@ -38,13 +39,14 @@ function buildSecurityPayload(db) {
       question_count: Number(t.question_count || 0),
       prevent_copy: Number(t.prevent_copy ?? 1) === 1,
       screenshot_protection: Number(t.screenshot_protection ?? 1) === 1,
+      camera_proctoring: Number(t.camera_proctoring ?? 1) === 1,
       max_tab_switches: Number(t.max_tab_switches ?? 3)
     }));
 
   const statsRow = db
     .prepare(
       `SELECT
-         SUM(CASE WHEN tab_switches > 0 THEN 1 ELSE 0 END) AS total_flagged,
+         SUM(CASE WHEN tab_switches > 0 OR camera_violations > 0 THEN 1 ELSE 0 END) AS total_flagged,
          SUM(CASE WHEN cheating_status = 'warned' THEN 1 ELSE 0 END) AS warned_count,
          SUM(CASE WHEN cheating_status = 'penalized' THEN 1 ELSE 0 END) AS penalized_count,
          SUM(CASE WHEN cheating_status = 'disqualified' THEN 1 ELSE 0 END) AS disqualified_count
@@ -56,12 +58,12 @@ function buildSecurityPayload(db) {
     .prepare(
       `SELECT a.id, a.test_id, t.title AS test_title,
               u.full_name AS user_name, u.username AS user_username,
-              a.tab_switches, a.cheating_status, a.original_percentage,
+              a.tab_switches, a.camera_violations, a.cheating_status, a.original_percentage,
               a.percentage, a.violation_note, a.submitted_at
        FROM attempts a
        JOIN tests t ON t.id = a.test_id
        JOIN users u ON u.id = a.user_id
-       WHERE a.tab_switches > 0
+       WHERE a.tab_switches > 0 OR a.camera_violations > 0
        ORDER BY a.submitted_at DESC, a.id DESC
        LIMIT 15`
     )
@@ -69,6 +71,7 @@ function buildSecurityPayload(db) {
     .map((r) => ({
       ...r,
       tab_switches: Number(r.tab_switches || 0),
+      camera_violations: Number(r.camera_violations || 0),
       original_percentage: Number(r.original_percentage ?? r.percentage),
       percentage: Number(r.percentage)
     }));
@@ -94,6 +97,7 @@ router.get('/security', (_req, res) => {
 router.put('/security', (req, res) => {
   const preventCopy = req.body.prevent_copy === false ? 0 : 1;
   const screenshotProtection = req.body.screenshot_protection === false ? 0 : 1;
+  const cameraProctoring = req.body.camera_proctoring === false ? 0 : 1;
   const rawMax =
     req.body.max_tab_switches === undefined ? 3 : Number(req.body.max_tab_switches);
   const maxTabSwitches = Number.isFinite(rawMax)
@@ -109,13 +113,15 @@ router.put('/security', (req, res) => {
     );
     upsert.run('default_prevent_copy', String(preventCopy));
     upsert.run('default_screenshot_protection', String(screenshotProtection));
+    upsert.run('default_camera_proctoring', String(cameraProctoring));
     upsert.run('default_max_tab_switches', String(maxTabSwitches));
 
     if (applyToAll) {
       tx.prepare(
         `UPDATE tests
-         SET prevent_copy = ?, screenshot_protection = ?, max_tab_switches = ?, updated_at = datetime('now')`
-      ).run(preventCopy, screenshotProtection, maxTabSwitches);
+         SET prevent_copy = ?, screenshot_protection = ?, camera_proctoring = ?,
+             max_tab_switches = ?, updated_at = datetime('now')`
+      ).run(preventCopy, screenshotProtection, cameraProctoring, maxTabSwitches);
     }
   });
 

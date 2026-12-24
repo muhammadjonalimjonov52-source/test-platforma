@@ -261,7 +261,7 @@ export default function ResultDetailPage({ inAdmin = false }) {
         </div>
       </div>
 
-      {attempt.tab_switches > 0 && (
+      {(attempt.tab_switches > 0 || attempt.camera_violations > 0) && (
         <div
           className={`alert ${
             attempt.cheating_status === 'warned' ? 'alert-warning' : 'alert-error'
@@ -277,7 +277,7 @@ export default function ResultDetailPage({ inAdmin = false }) {
             </strong>
             <div style={{ marginTop: 3, fontSize: 13.5 }}>
               {attempt.violation_note ||
-                `Boshqa oyna/tab almashtirish soni: ${attempt.tab_switches} marta.`}
+                `Oyna almashtirish: ${attempt.tab_switches} marta · Kamera qoidabuzarligi: ${attempt.camera_violations || 0} marta.`}
               {attempt.original_percentage > attempt.percentage && (
                 <>
                   {' '}

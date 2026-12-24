@@ -9,7 +9,8 @@ import {
   Save,
   CheckCheck,
   Eye,
-  AlertTriangle
+  AlertTriangle,
+  Camera
 } from 'lucide-react';
 import { api } from '../api/client.js';
 import { useToast } from '../components/Toast.jsx';
@@ -41,6 +42,7 @@ export default function SecuritySettingsPage() {
   const [globalForm, setGlobalForm] = useState({
     prevent_copy: true,
     screenshot_protection: true,
+    camera_proctoring: true,
     max_tab_switches: 3
   });
   const [tests, setTests] = useState([]);
@@ -60,6 +62,7 @@ export default function SecuritySettingsPage() {
       setGlobalForm({
         prevent_copy: res.global.prevent_copy,
         screenshot_protection: res.global.screenshot_protection,
+        camera_proctoring: res.global.camera_proctoring !== false,
         max_tab_switches: res.global.max_tab_switches
       });
       setTests(res.tests || []);
@@ -84,6 +87,7 @@ export default function SecuritySettingsPage() {
       const res = await api.put('/api/settings/security', {
         prevent_copy: globalForm.prevent_copy,
         screenshot_protection: globalForm.screenshot_protection,
+        camera_proctoring: globalForm.camera_proctoring,
         max_tab_switches: Number(globalForm.max_tab_switches),
         apply_to_all_tests: applyToAll
       });
@@ -117,6 +121,7 @@ export default function SecuritySettingsPage() {
                 ...t,
                 prevent_copy: res.prevent_copy,
                 screenshot_protection: res.screenshot_protection,
+                camera_proctoring: res.camera_proctoring,
                 max_tab_switches: res.max_tab_switches
               }
             : t
@@ -289,6 +294,41 @@ export default function SecuritySettingsPage() {
               )}
             </div>
           </div>
+
+          {/* AI Camera Proctoring card */}
+          <div
+            className={`sec-control-card ${
+              globalForm.camera_proctoring ? 'protected' : 'allowed'
+            }`}
+          >
+            <div className="sec-control-head">
+              <div className="sec-control-icon">
+                <Camera size={20} />
+              </div>
+              <label className="toggle-switch" title="AI kamera nazoratini yoqish/o'chirish">
+                <input
+                  type="checkbox"
+                  checked={globalForm.camera_proctoring}
+                  onChange={(e) =>
+                    setGlobalForm((p) => ({ ...p, camera_proctoring: e.target.checked }))
+                  }
+                />
+                <span className="toggle-slider" />
+              </label>
+            </div>
+            <h3>Kamera nazorati (AI Proktering)</h3>
+            <p>
+              Old kamera orqali yonidagi 2-odam, ekranni rasmga olayotgan boshqa telefon yoki
+              kamera berkitilishi aniqlansa ekran qorayadi (3 martada avto-yakun).
+            </p>
+            <div className="sec-control-status">
+              {globalForm.camera_proctoring ? (
+                <span className="badge badge-red">Faol (3 martada yakunlash)</span>
+              ) : (
+                <span className="badge badge-green">O'chirilgan</span>
+              )}
+            </div>
+          </div>
         </div>
 
         <div className="sec-rule-steps">
@@ -359,6 +399,7 @@ export default function SecuritySettingsPage() {
                   <th>Savollar</th>
                   <th>Skrinshot</th>
                   <th>Nusxa olish</th>
+                  <th>Kamera (AI)</th>
                   <th>Oyna almashtirish chegarasi</th>
                 </tr>
               </thead>
@@ -398,6 +439,20 @@ export default function SecuritySettingsPage() {
                           }
                         >
                           {t.prevent_copy ? "Ruxsat yo'q" : 'Ruxsat bor'}
+                        </button>
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className={`sec-pill-btn ${t.camera_proctoring ? 'blocked' : 'allowed'}`}
+                          onClick={() =>
+                            patchTestSecurity(t.id, {
+                              camera_proctoring: !t.camera_proctoring
+                            })
+                          }
+                        >
+                          {t.camera_proctoring ? 'Faol' : "O'chirilgan"}
                         </button>
                       </td>
                       <td>
@@ -483,7 +538,7 @@ export default function SecuritySettingsPage() {
                 <tr>
                   <th>Foydalanuvchi</th>
                   <th>Test nomi</th>
-                  <th>Oyna almashtirish</th>
+                  <th>Oyna / Kamera</th>
                   <th>Holat</th>
                   <th>Natija (asl → yakuniy)</th>
                   <th>Sana</th>
@@ -499,7 +554,10 @@ export default function SecuritySettingsPage() {
                     </td>
                     <td>{v.test_title}</td>
                     <td>
-                      <strong>{v.tab_switches} marta</strong>
+                      <div>
+                        Oyna: <strong>{v.tab_switches}</strong> · Kamera:{' '}
+                        <strong>{v.camera_violations || 0}</strong>
+                      </div>
                     </td>
                     <td>
                       {v.cheating_status === 'disqualified' ? (

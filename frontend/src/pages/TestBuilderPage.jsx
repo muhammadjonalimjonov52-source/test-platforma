@@ -101,6 +101,7 @@ export default function TestBuilderPage() {
     is_published: true,
     prevent_copy: true,
     screenshot_protection: true,
+    camera_proctoring: true,
     max_tab_switches: 3
   });
 
@@ -136,6 +137,7 @@ export default function TestBuilderPage() {
           is_published: t.is_published,
           prevent_copy: t.prevent_copy !== false,
           screenshot_protection: t.screenshot_protection !== false,
+          camera_proctoring: t.camera_proctoring !== false,
           max_tab_switches: t.max_tab_switches ?? 3
         });
         setSourceType(t.source_type || 'manual');
@@ -256,6 +258,7 @@ export default function TestBuilderPage() {
       is_published: Boolean(meta.is_published),
       prevent_copy: Boolean(meta.prevent_copy),
       screenshot_protection: Boolean(meta.screenshot_protection),
+      camera_proctoring: Boolean(meta.camera_proctoring),
       max_tab_switches: Math.max(0, Math.min(10, Number(meta.max_tab_switches ?? 3))),
       source_type: sourceType,
       questions: questions.map((q) => ({
@@ -447,6 +450,20 @@ export default function TestBuilderPage() {
               <div>
                 <strong>Skrinshot himoyasi (Qora ekran)</strong>
                 <span>PrintScreen, oyna fokusini yo'qotish yoki chop etishda ekran qorayadi + suv belgisi.</span>
+              </div>
+            </label>
+
+            <label className="security-toggle-card">
+              <input
+                type="checkbox"
+                checked={Boolean(meta.camera_proctoring)}
+                onChange={(e) =>
+                  setMeta((p) => ({ ...p, camera_proctoring: e.target.checked }))
+                }
+              />
+              <div>
+                <strong>Kamera nazorati (AI Proktering)</strong>
+                <span>Old kamera orqali 2-odam / boshqa telefon aniqlansa qorayadi (3 martada avto-yakun).</span>
               </div>
             </label>
 

@@ -13,6 +13,7 @@ import statsRoutes from './routes/stats.js';
 import certificatesRoutes from './routes/certificates.js';
 import settingsRoutes from './routes/settings.js';
 import aiRoutes from './routes/ai.js';
+import proctorRoutes from './routes/proctor.js';
 
 initDatabase();
 fs.mkdirSync(path.join(config.uploadsDir, 'questions'), { recursive: true });
@@ -34,6 +35,7 @@ app.use('/api/stats', statsRoutes);
 app.use('/api/certificates', certificatesRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/ai', aiRoutes);
+app.use('/api/proctor', proctorRoutes);
 
 // Serve built frontend in production if dist exists (never cache index.html)
 if (fs.existsSync(config.frontendDistPath)) {

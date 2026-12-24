@@ -93,6 +93,7 @@ function buildAttemptDetail(db, attemptId) {
     original_percentage: Number(attempt.original_percentage ?? attempt.percentage),
     passed: Number(attempt.passed) === 1,
     tab_switches: Number(attempt.tab_switches || 0),
+    camera_violations: Number(attempt.camera_violations || 0),
     cheating_status: attempt.cheating_status || 'clean',
     violation_note: attempt.violation_note || '',
     started_at: attempt.started_at,
@@ -190,8 +191,13 @@ router.post('/submit', authenticate, (req, res) => {
   const rawPercentage =
     totalPoints > 0 ? Math.round((score / totalPoints) * 10000) / 100 : 0;
 
-  // Server-side enforcement of 3-strike tab/window switch policy
+  // Server-side enforcement of 3-strike tab/window switch & AI camera proctoring policy
   const tabSwitches = Math.max(0, Math.min(100, Math.floor(Number(req.body.tab_switches) || 0)));
+  const cameraViolations = Math.max(
+    0,
+    Math.min(100, Math.floor(Number(req.body.camera_violations) || 0))
+  );
+  const cameraReason = String(req.body.camera_violation_reason || '').trim().slice(0, 220);
   const maxSwitches = Number(test.max_tab_switches ?? 3);
   const passPct = Number(test.pass_percentage);
 
@@ -199,36 +205,77 @@ router.post('/submit', authenticate, (req, res) => {
   let finalPercentage = rawPercentage;
   let finalScore = score;
   let passed = rawPercentage >= passPct ? 1 : 0;
-  let violationNote = '';
+  const violationNotes = [];
 
   if (maxSwitches > 0 && tabSwitches > 0) {
     if (tabSwitches === 1) {
       cheatingStatus = 'warned';
-      violationNote = "1-marta boshqa oyna/tabga o'tilgan (ogohlantirish berildi, ball kamaytirilmadi)";
+      violationNotes.push(
+        "1-marta boshqa oyna/tabga o'tilgan (ogohlantirish berildi, ball kamaytirilmadi)"
+      );
     } else if (tabSwitches < maxSwitches) {
       cheatingStatus = 'penalized';
       const maxPenalizedPct = Math.max(0, passPct - 15);
       finalPercentage = Math.min(Math.round(rawPercentage * 0.4 * 100) / 100, maxPenalizedPct);
       finalScore = Math.round(((finalPercentage / 100) * totalPoints) * 100) / 100;
       passed = 0;
-      violationNote = `${tabSwitches}-marta boshqa oyna/tab ochilgani uchun natija past ko'rsatkichga tushirildi`;
+      violationNotes.push(
+        `${tabSwitches}-marta boshqa oyna/tab ochilgani uchun natija past ko'rsatkichga tushirildi`
+      );
     } else {
       cheatingStatus = 'disqualified';
       finalPercentage = Math.min(Math.round(rawPercentage * 0.2 * 100) / 100, 20);
       finalScore = Math.round(((finalPercentage / 100) * totalPoints) * 100) / 100;
       passed = 0;
-      violationNote = `${tabSwitches}-marta boshqa oyna/tab ochilgani sababli test qoidabuzarlik (past ko'rsatkich) bilan yakunlandi`;
+      violationNotes.push(
+        `${tabSwitches}-marta boshqa oyna/tab ochilgani sababli test qoidabuzarlik (past ko'rsatkich) bilan yakunlandi`
+      );
     }
   }
+
+  if (cameraViolations > 0) {
+    const camDetail = cameraReason ? ` (${cameraReason})` : '';
+    if (cameraViolations === 1) {
+      if (cheatingStatus === 'clean') cheatingStatus = 'warned';
+      violationNotes.push(
+        `Kamera nazorati: 1-marta ogohlantirish — qo'shimcha odam/telefon/kamera yopilishi${camDetail}`
+      );
+    } else if (cameraViolations === 2) {
+      if (cheatingStatus !== 'disqualified') {
+        cheatingStatus = 'penalized';
+        const maxPenalizedPct = Math.max(0, passPct - 15);
+        finalPercentage = Math.min(
+          finalPercentage,
+          Math.round(rawPercentage * 0.4 * 100) / 100,
+          maxPenalizedPct
+        );
+        finalScore = Math.round(((finalPercentage / 100) * totalPoints) * 100) / 100;
+        passed = 0;
+      }
+      violationNotes.push(
+        `Kamera nazorati: 2-marta qoidabuzarlik${camDetail} — natija past ko'rsatkichga tushirildi`
+      );
+    } else {
+      cheatingStatus = 'disqualified';
+      finalPercentage = Math.min(Math.round(rawPercentage * 0.2 * 100) / 100, 20);
+      finalScore = Math.round(((finalPercentage / 100) * totalPoints) * 100) / 100;
+      passed = 0;
+      violationNotes.push(
+        `Kamera nazorati: ${cameraViolations}-marta qoidabuzarlik${camDetail} sababli test avtomatik yakunlandi`
+      );
+    }
+  }
+
+  const violationNote = violationNotes.join(' · ');
 
   const attemptId = runInTransaction((tx) => {
     const resInsert = tx
       .prepare(
         `INSERT INTO attempts
            (test_id, user_id, score, total_points, correct_count, total_questions,
-            percentage, original_percentage, passed, tab_switches, cheating_status, violation_note,
-            started_at, submitted_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
+            percentage, original_percentage, passed, tab_switches, camera_violations,
+            cheating_status, violation_note, started_at, submitted_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
       )
       .run(
         testId,
@@ -241,6 +288,7 @@ router.post('/submit', authenticate, (req, res) => {
         rawPercentage,
         passed,
         tabSwitches,
+        cameraViolations,
         cheatingStatus,
         violationNote,
         startedAt
@@ -293,6 +341,7 @@ router.get('/my', authenticate, (req, res) => {
       original_percentage: Number(r.original_percentage ?? r.percentage),
       passed: Number(r.passed) === 1,
       tab_switches: Number(r.tab_switches || 0),
+      camera_violations: Number(r.camera_violations || 0),
       cheating_status: r.cheating_status || 'clean',
       violation_note: r.violation_note || '',
       certificate_id: r.certificate_id ?? null,
@@ -358,6 +407,7 @@ router.get('/', authenticate, requireRole('superadmin', 'admin'), (req, res) => 
       original_percentage: Number(r.original_percentage ?? r.percentage),
       passed: Number(r.passed) === 1,
       tab_switches: Number(r.tab_switches || 0),
+      camera_violations: Number(r.camera_violations || 0),
       cheating_status: r.cheating_status || 'clean',
       violation_note: r.violation_note || '',
       certificate_id: r.certificate_id ?? null,

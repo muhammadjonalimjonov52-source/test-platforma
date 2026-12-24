@@ -66,6 +66,9 @@ export function initDatabase() {
   if (!testCols.some((c) => c.name === 'max_tab_switches')) {
     db.exec('ALTER TABLE tests ADD COLUMN max_tab_switches INTEGER NOT NULL DEFAULT 3');
   }
+  if (!testCols.some((c) => c.name === 'camera_proctoring')) {
+    db.exec('ALTER TABLE tests ADD COLUMN camera_proctoring INTEGER NOT NULL DEFAULT 1');
+  }
 
   // Idempotent migrations: anti-cheat tracking on attempts
   const attemptCols = db.prepare('PRAGMA table_info(attempts)').all();
@@ -81,6 +84,9 @@ export function initDatabase() {
   if (!attemptCols.some((c) => c.name === 'violation_note')) {
     db.exec("ALTER TABLE attempts ADD COLUMN violation_note TEXT NOT NULL DEFAULT ''");
   }
+  if (!attemptCols.some((c) => c.name === 'camera_violations')) {
+    db.exec('ALTER TABLE attempts ADD COLUMN camera_violations INTEGER NOT NULL DEFAULT 0');
+  }
 
   // Idempotent migration: image_url on AI chat messages
   const aiMsgCols = db.prepare('PRAGMA table_info(ai_chat_messages)').all();
@@ -94,6 +100,7 @@ export function initDatabase() {
   );
   ensureSetting.run('default_prevent_copy', '1');
   ensureSetting.run('default_screenshot_protection', '1');
+  ensureSetting.run('default_camera_proctoring', '1');
   ensureSetting.run('default_max_tab_switches', '3');
 
   // Ensure default AI assistant settings exist

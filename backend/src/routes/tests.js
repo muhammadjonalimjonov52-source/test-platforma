@@ -157,6 +157,7 @@ function getTestWithQuestions(db, testId, includeAnswers) {
     is_published: Number(test.is_published) === 1,
     prevent_copy: Number(test.prevent_copy ?? 1) === 1,
     screenshot_protection: Number(test.screenshot_protection ?? 1) === 1,
+    camera_proctoring: Number(test.camera_proctoring ?? 1) === 1,
     max_tab_switches: Number(test.max_tab_switches ?? 3),
     source_type: test.source_type,
     created_by: test.created_by,
@@ -225,6 +226,7 @@ router.get('/', authenticate, (req, res) => {
       is_published: Number(t.is_published) === 1,
       prevent_copy: Number(t.prevent_copy ?? 1) === 1,
       screenshot_protection: Number(t.screenshot_protection ?? 1) === 1,
+      camera_proctoring: Number(t.camera_proctoring ?? 1) === 1,
       max_tab_switches: Number(t.max_tab_switches ?? 3),
       source_type: t.source_type,
       created_by: t.created_by,
@@ -307,7 +309,7 @@ router.get('/:id/info', authenticate, (req, res) => {
   const t = db
     .prepare(
       `SELECT t.id, t.title, t.description, t.category, t.time_limit_minutes, t.pass_percentage,
-              t.is_published, t.prevent_copy, t.screenshot_protection, t.max_tab_switches,
+              t.is_published, t.prevent_copy, t.screenshot_protection, t.camera_proctoring, t.max_tab_switches,
               (SELECT COUNT(*) FROM questions q WHERE q.test_id = t.id) AS question_count
        FROM tests t
        WHERE t.id = ?`
@@ -334,6 +336,7 @@ router.get('/:id/info', authenticate, (req, res) => {
       is_published: Number(t.is_published) === 1,
       prevent_copy: Number(t.prevent_copy ?? 1) === 1,
       screenshot_protection: Number(t.screenshot_protection ?? 1) === 1,
+      camera_proctoring: Number(t.camera_proctoring ?? 1) === 1,
       max_tab_switches: Number(t.max_tab_switches ?? 3),
       question_count: Number(t.question_count || 0)
     }
@@ -425,6 +428,17 @@ router.post('/', authenticate, requireRole('superadmin', 'admin'), (req, res) =>
   const isPublished = req.body.is_published === false ? 0 : 1;
   const preventCopy = req.body.prevent_copy === false ? 0 : 1;
   const screenshotProtection = req.body.screenshot_protection === false ? 0 : 1;
+  const defaultCamRow = getDb()
+    .prepare("SELECT value FROM settings WHERE key = 'default_camera_proctoring'")
+    .get();
+  const cameraProctoring =
+    req.body.camera_proctoring !== undefined
+      ? req.body.camera_proctoring
+        ? 1
+        : 0
+      : defaultCamRow?.value === '0'
+        ? 0
+        : 1;
   const rawMaxTab =
     req.body.max_tab_switches === undefined ? 3 : Number(req.body.max_tab_switches);
   const maxTabSwitches = Number.isFinite(rawMaxTab)
@@ -448,8 +462,8 @@ router.post('/', authenticate, requireRole('superadmin', 'admin'), (req, res) =>
       .prepare(
         `INSERT INTO tests
            (title, description, category, time_limit_minutes, pass_percentage, is_published,
-            prevent_copy, screenshot_protection, max_tab_switches, source_type, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            prevent_copy, screenshot_protection, camera_proctoring, max_tab_switches, source_type, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         title,
@@ -460,6 +474,7 @@ router.post('/', authenticate, requireRole('superadmin', 'admin'), (req, res) =>
         isPublished,
         preventCopy,
         screenshotProtection,
+        cameraProctoring,
         maxTabSwitches,
         sourceType,
         req.user.id
@@ -519,6 +534,12 @@ router.put('/:id', authenticate, requireRole('superadmin', 'admin'), (req, res) 
   const isPublished = req.body.is_published === false ? 0 : 1;
   const preventCopy = req.body.prevent_copy === false ? 0 : 1;
   const screenshotProtection = req.body.screenshot_protection === false ? 0 : 1;
+  const cameraProctoring =
+    req.body.camera_proctoring !== undefined
+      ? req.body.camera_proctoring
+        ? 1
+        : 0
+      : 1;
   const rawMaxTab =
     req.body.max_tab_switches === undefined ? 3 : Number(req.body.max_tab_switches);
   const maxTabSwitches = Number.isFinite(rawMaxTab)
@@ -542,7 +563,7 @@ router.put('/:id', authenticate, requireRole('superadmin', 'admin'), (req, res) 
       `UPDATE tests
        SET title = ?, description = ?, category = ?, time_limit_minutes = ?,
            pass_percentage = ?, is_published = ?, prevent_copy = ?,
-           screenshot_protection = ?, max_tab_switches = ?, source_type = ?, updated_at = datetime('now')
+           screenshot_protection = ?, camera_proctoring = ?, max_tab_switches = ?, source_type = ?, updated_at = datetime('now')
        WHERE id = ?`
     ).run(
       title,
@@ -553,6 +574,7 @@ router.put('/:id', authenticate, requireRole('superadmin', 'admin'), (req, res) 
       isPublished,
       preventCopy,
       screenshotProtection,
+      cameraProctoring,
       maxTabSwitches,
       sourceType,
       testId
@@ -599,7 +621,9 @@ router.patch('/:id/security', authenticate, requireRole('superadmin', 'admin'), 
 
   const db = getDb();
   const existing = db
-    .prepare('SELECT id, prevent_copy, screenshot_protection, max_tab_switches FROM tests WHERE id = ?')
+    .prepare(
+      'SELECT id, prevent_copy, screenshot_protection, camera_proctoring, max_tab_switches FROM tests WHERE id = ?'
+    )
     .get(testId);
   if (!existing) {
     return res.status(404).json({ error: 'Test topilmadi' });
@@ -617,6 +641,12 @@ router.patch('/:id/security', authenticate, requireRole('superadmin', 'admin'), 
         ? 1
         : 0
       : Number(existing.screenshot_protection ?? 1);
+  const nextCamera =
+    req.body.camera_proctoring !== undefined
+      ? req.body.camera_proctoring
+        ? 1
+        : 0
+      : Number(existing.camera_proctoring ?? 1);
   const rawMax =
     req.body.max_tab_switches !== undefined
       ? Number(req.body.max_tab_switches)
@@ -627,14 +657,15 @@ router.patch('/:id/security', authenticate, requireRole('superadmin', 'admin'), 
 
   db.prepare(
     `UPDATE tests
-     SET prevent_copy = ?, screenshot_protection = ?, max_tab_switches = ?, updated_at = datetime('now')
+     SET prevent_copy = ?, screenshot_protection = ?, camera_proctoring = ?, max_tab_switches = ?, updated_at = datetime('now')
      WHERE id = ?`
-  ).run(nextPreventCopy, nextScreenshot, nextMaxTab, testId);
+  ).run(nextPreventCopy, nextScreenshot, nextCamera, nextMaxTab, testId);
 
   return res.json({
     id: testId,
     prevent_copy: nextPreventCopy === 1,
     screenshot_protection: nextScreenshot === 1,
+    camera_proctoring: nextCamera === 1,
     max_tab_switches: nextMaxTab
   });
 });

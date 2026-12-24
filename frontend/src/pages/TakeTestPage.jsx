@@ -14,7 +14,8 @@ import {
   Play,
   Shuffle,
   HelpCircle,
-  Target
+  Target,
+  Camera
 } from 'lucide-react';
 import { api, resolveAssetUrl } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -54,7 +55,13 @@ export default function TakeTestPage() {
 
   // Anti-cheat state (only active during phase === 'active')
   const [tabSwitches, setTabSwitches] = useState(0);
-  const [blackoutReason, setBlackoutReason] = useState(''); // '' | 'screenshot' | 'blur'
+  const [cameraViolations, setCameraViolations] = useState(0);
+  const [cameraError, setCameraError] = useState('');
+  const [cameraReady, setCameraReady] = useState(false);
+  const [proctorStatus, setProctorStatus] = useState('idle'); // 'idle' | 'watching' | 'checking' | 'alert'
+  const [blackoutReason, setBlackoutReason] = useState(''); // '' | 'screenshot' | 'blur' | 'camera'
+  const [cameraViolationDetail, setCameraViolationDetail] = useState(null); // { count, max, reason }
+  const [unlockCountdown, setUnlockCountdown] = useState(0);
   const [violationModal, setViolationModal] = useState(null); // { count, max, level }
   const [watermarkTime, setWatermarkTime] = useState(() =>
     new Date().toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit' })
@@ -64,7 +71,10 @@ export default function TakeTestPage() {
   const autoSubmittedRef = useRef(false);
   const submittingRef = useRef(false);
   const tabSwitchesRef = useRef(0);
+  const cameraViolationsRef = useRef(0);
+  const lastCameraReasonRef = useRef('');
   const lastSwitchAtRef = useRef(0);
+  const lastCameraStrikeAtRef = useRef(0);
   const lastCopyToastRef = useRef(0);
   const screenshotTimerRef = useRef(null);
   const instantShieldRef = useRef(null);
@@ -73,6 +83,38 @@ export default function TakeTestPage() {
   const lastOrientationRef = useRef(
     typeof window !== 'undefined' ? window.innerWidth > window.innerHeight : false
   );
+
+  // Camera proctoring refs
+  const cameraStreamRef = useRef(null);
+  const proctorVideoRef = useRef(null);
+  const proctorCanvasRef = useRef(null);
+  const prevFrameDataRef = useRef(null);
+  const lastProctorCallRef = useRef(0);
+  const proctorInFlightRef = useRef(false);
+  const darkStreakRef = useRef(0);
+  const MAX_CAMERA_STRIKES = 3;
+
+  const stopCameraStream = useCallback(() => {
+    const stream = cameraStreamRef.current;
+    if (stream) {
+      stream.getTracks().forEach((tr) => {
+        try {
+          tr.onended = null;
+          tr.stop();
+        } catch {
+          // ignore
+        }
+      });
+      cameraStreamRef.current = null;
+    }
+    if (proctorVideoRef.current) {
+      proctorVideoRef.current.srcObject = null;
+    }
+    prevFrameDataRef.current = null;
+    darkStreakRef.current = 0;
+    setCameraReady(false);
+    setProctorStatus('idle');
+  }, []);
 
   const activateInstantShield = useCallback(() => {
     instantShieldRef.current?.classList.add('active');
@@ -85,11 +127,14 @@ export default function TakeTestPage() {
     }
     instantShieldRef.current?.classList.remove('active');
     setBlackoutReason('');
+    setCameraViolationDetail(null);
+    setUnlockCountdown(0);
   }, []);
 
   const isActive = phase === 'active' && Boolean(test);
   const preventCopy = isActive && test.prevent_copy !== false;
   const screenshotProtection = isActive && test.screenshot_protection !== false;
+  const cameraProctoring = isActive && test.camera_proctoring !== false;
   const maxTabSwitches = isActive ? Number(test.max_tab_switches ?? 3) : 0;
 
   useEffect(() => {
@@ -116,7 +161,32 @@ export default function TakeTestPage() {
     if (!testInfo) return;
     setStarting(true);
     setError('');
+    setCameraError('');
     try {
+      // Request front camera permission BEFORE starting if camera proctoring is enabled
+      if (testInfo.camera_proctoring !== false) {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error(
+            "Brauzeringiz kamera nazoratini qo'llab-quvvatlamaydi. Chrome yoki Safari orqali oching."
+          );
+        }
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 } },
+            audio: false
+          });
+          cameraStreamRef.current = stream;
+          setCameraReady(true);
+          setProctorStatus('watching');
+        } catch {
+          setCameraError(
+            "Kamera nazorati yoqilgan testni boshlash uchun old kamera ruxsatini bering (Chrome/Safari → Ruxsat berish)."
+          );
+          setStarting(false);
+          return;
+        }
+      }
+
       const countQuery = selectedCount === 'all' ? '' : `&count=${selectedCount}`;
       const res = await api.get(
         `/api/tests/${id}/take?shuffle=${shuffleEnabled ? 1 : 0}${countQuery}`
@@ -126,7 +196,10 @@ export default function TakeTestPage() {
       setAnswers({});
       setCurrentIdx(0);
       setTabSwitches(0);
+      setCameraViolations(0);
       tabSwitchesRef.current = 0;
+      cameraViolationsRef.current = 0;
+      lastCameraReasonRef.current = '';
       autoSubmittedRef.current = false;
       submittingRef.current = false;
       startedAtRef.current = new Date().toISOString();
@@ -143,6 +216,7 @@ export default function TakeTestPage() {
         }
       }
     } catch (err) {
+      stopCameraStream();
       setError(err.message);
       notify(err.message, 'error');
     } finally {
@@ -176,19 +250,29 @@ export default function TakeTestPage() {
   }, [notify]);
 
   const submitAttempt = useCallback(
-    async (isAuto = false, overrideTabSwitches = null, violationReason = '') => {
+    async (
+      isAuto = false,
+      overrideTabSwitches = null,
+      violationReason = '',
+      overrideCameraViolations = null,
+      overrideCameraReason = ''
+    ) => {
       if (!test || submittingRef.current) return;
       submittingRef.current = true;
       setSubmitting(true);
       setShowConfirm(false);
       setViolationModal(null);
       clearBlackout();
+      stopCameraStream();
       if (document.fullscreenElement) {
         document.exitFullscreen?.().catch(() => {});
       }
 
       const finalSwitches =
         overrideTabSwitches !== null ? overrideTabSwitches : tabSwitchesRef.current;
+      const finalCameraViolations =
+        overrideCameraViolations !== null ? overrideCameraViolations : cameraViolationsRef.current;
+      const finalCameraReason = overrideCameraReason || lastCameraReasonRef.current || '';
 
       try {
         const questionIds = test.questions.map((q) => q.id);
@@ -200,6 +284,8 @@ export default function TakeTestPage() {
           test_id: test.id,
           started_at: startedAtRef.current,
           tab_switches: finalSwitches,
+          camera_violations: finalCameraViolations,
+          camera_violation_reason: finalCameraReason,
           question_ids: questionIds,
           answers: formattedAnswers
         });
@@ -217,8 +303,173 @@ export default function TakeTestPage() {
         notify(err.message, 'error');
       }
     },
-    [test, answers, navigate, notify, clearBlackout]
+    [test, answers, navigate, notify, clearBlackout, stopCameraStream]
   );
+
+  // Register AI camera proctoring violation (3-strike blackout + auto-finish)
+  const recordCameraViolation = useCallback(
+    (reason) => {
+      if (!isActive || submittingRef.current || autoSubmittedRef.current) return;
+      const now = Date.now();
+      if (now - lastCameraStrikeAtRef.current < 5000) return;
+      lastCameraStrikeAtRef.current = now;
+
+      // Immediately black out the screen (0ms DOM shield)
+      activateInstantShield();
+      setProctorStatus('alert');
+
+      const nextCount = cameraViolationsRef.current + 1;
+      cameraViolationsRef.current = nextCount;
+      lastCameraReasonRef.current = reason || "Qo'shimcha odam yoki telefon aniqlandi";
+      setCameraViolations(nextCount);
+
+      if (nextCount >= MAX_CAMERA_STRIKES) {
+        autoSubmittedRef.current = true;
+        submitAttempt(
+          false,
+          tabSwitchesRef.current,
+          `Kamera nazorati: ${nextCount}-marta qoidabuzarlik (${lastCameraReasonRef.current}) sababli test avtomatik yakunlandi!`,
+          nextCount,
+          lastCameraReasonRef.current
+        );
+        return;
+      }
+
+      setBlackoutReason('camera');
+      setCameraViolationDetail({
+        count: nextCount,
+        max: MAX_CAMERA_STRIKES,
+        reason: lastCameraReasonRef.current
+      });
+      setUnlockCountdown(3);
+      notify(`Kamera ogohlantirishi (${nextCount}/${MAX_CAMERA_STRIKES}): ${lastCameraReasonRef.current}`, 'error');
+    },
+    [isActive, activateInstantShield, submitAttempt, notify]
+  );
+
+  // Countdown before "Testga qaytish" unlocks after a camera violation
+  useEffect(() => {
+    if (unlockCountdown <= 0) return undefined;
+    const t = setTimeout(() => setUnlockCountdown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [unlockCountdown]);
+
+  // Cleanup camera stream on unmount
+  useEffect(() => {
+    return () => {
+      stopCameraStream();
+    };
+  }, [stopCameraStream]);
+
+  // Attach live camera stream to PiP <video> and run AI proctoring + lens-cover checks
+  useEffect(() => {
+    if (!isActive || !cameraProctoring) return undefined;
+    const stream = cameraStreamRef.current;
+    const videoEl = proctorVideoRef.current;
+    if (stream && videoEl) {
+      videoEl.srcObject = stream;
+      videoEl.play?.().catch(() => {});
+    }
+
+    // If student manually kills camera permission / stops track mid-exam
+    const videoTrack = stream?.getVideoTracks?.()[0];
+    if (videoTrack) {
+      videoTrack.onended = () => {
+        recordCameraViolation("Kamera uzib qo'yildi yoki yopildi!");
+      };
+    }
+
+    const motionCanvas = document.createElement('canvas');
+    motionCanvas.width = 64;
+    motionCanvas.height = 48;
+    const motionCtx = motionCanvas.getContext('2d', { willReadFrequently: true });
+
+    const interval = setInterval(async () => {
+      if (submittingRef.current || autoSubmittedRef.current) return;
+      const vid = proctorVideoRef.current;
+      if (!vid || vid.readyState < 2 || !motionCtx) return;
+
+      motionCtx.drawImage(vid, 0, 0, 64, 48);
+      const frame = motionCtx.getImageData(0, 0, 64, 48).data;
+
+      let sumLum = 0;
+      let sumLumSq = 0;
+      let diffSum = 0;
+      const pixelCount = 64 * 48;
+      const prev = prevFrameDataRef.current;
+
+      for (let i = 0; i < frame.length; i += 4) {
+        const lum = frame[i] * 0.299 + frame[i + 1] * 0.587 + frame[i + 2] * 0.114;
+        sumLum += lum;
+        sumLumSq += lum * lum;
+        if (prev) {
+          diffSum += Math.abs(lum - prev[i / 4]);
+        }
+      }
+
+      const meanLum = sumLum / pixelCount;
+      const variance = Math.max(0, sumLumSq / pixelCount - meanLum * meanLum);
+      const motionScore = prev ? diffSum / pixelCount : 0;
+
+      const curLums = new Uint8Array(pixelCount);
+      for (let i = 0; i < frame.length; i += 4) {
+        curLums[i / 4] = frame[i] * 0.299 + frame[i + 1] * 0.587 + frame[i + 2] * 0.114;
+      }
+      prevFrameDataRef.current = curLums;
+
+      // Instant local check: lens covered / completely black
+      if (meanLum < 10 && variance < 8) {
+        darkStreakRef.current += 1;
+        if (darkStreakRef.current >= 2 && !blackoutReason) {
+          darkStreakRef.current = 0;
+          recordCameraViolation("Kamera obyektivi berkitib qo'yilgani aniqlandi!");
+          return;
+        }
+      } else {
+        darkStreakRef.current = 0;
+      }
+
+      // Skip AI frame check while a blackout overlay is already showing
+      if (instantShieldRef.current?.classList.contains('active')) return;
+      if (proctorInFlightRef.current) return;
+
+      const now = Date.now();
+      const elapsed = now - lastProctorCallRef.current;
+      const shouldAnalyze = elapsed >= 7000 || (motionScore > 18 && elapsed >= 3200);
+      if (!shouldAnalyze) return;
+
+      const snapCanvas = proctorCanvasRef.current;
+      if (!snapCanvas) return;
+      snapCanvas.width = 320;
+      snapCanvas.height = 240;
+      const snapCtx = snapCanvas.getContext('2d');
+      if (!snapCtx) return;
+      snapCtx.drawImage(vid, 0, 0, 320, 240);
+      const dataUrl = snapCanvas.toDataURL('image/jpeg', 0.62);
+
+      proctorInFlightRef.current = true;
+      lastProctorCallRef.current = now;
+      setProctorStatus('checking');
+
+      try {
+        const res = await api.post('/api/proctor/analyze', { image_base64: dataUrl });
+        if (res?.violation) {
+          recordCameraViolation(res.reason_uz);
+        } else {
+          setProctorStatus('watching');
+        }
+      } catch {
+        setProctorStatus('watching');
+      } finally {
+        proctorInFlightRef.current = false;
+      }
+    }, 1500);
+
+    return () => {
+      clearInterval(interval);
+      if (videoTrack) videoTrack.onended = null;
+    };
+  }, [isActive, cameraProctoring, blackoutReason, recordCameraViolation]);
 
   // Trigger blackout shield synchronously (0ms) when screenshot / 3-finger / volume gesture happens
   const triggerScreenshotBlackout = useCallback(() => {
@@ -592,7 +843,10 @@ export default function TakeTestPage() {
             </div>
           </label>
 
-          {(testInfo.prevent_copy || testInfo.screenshot_protection || testInfo.max_tab_switches > 0) && (
+          {(testInfo.prevent_copy ||
+            testInfo.screenshot_protection ||
+            testInfo.camera_proctoring ||
+            testInfo.max_tab_switches > 0) && (
             <div className="alert alert-warning" style={{ marginTop: 18, marginBottom: 0 }}>
               <ShieldAlert size={18} style={{ flexShrink: 0, marginTop: 2 }} />
               <div style={{ fontSize: 13.5, lineHeight: 1.5 }}>
@@ -602,6 +856,13 @@ export default function TakeTestPage() {
                   {testInfo.screenshot_protection && (
                     <li>Skrinshot va chop etishda ekran qora fon bilan yopiladi.</li>
                   )}
+                  {testInfo.camera_proctoring !== false && (
+                    <li>
+                      <strong>Old kamera nazorati (AI Proktering):</strong> yoningizda 2-odam yoki
+                      ekranni rasmga olayotgan boshqa telefon aniqlansa ekran darhol qorayadi,{' '}
+                      <strong>3-martadan so'ng</strong> test avtomatik yakunlanadi.
+                    </li>
+                  )}
                   {testInfo.max_tab_switches > 0 && (
                     <li>
                       Boshqa oyna/tab ochish chegarasi: <strong>{testInfo.max_tab_switches} marta</strong>{' '}
@@ -610,6 +871,13 @@ export default function TakeTestPage() {
                   )}
                 </ul>
               </div>
+            </div>
+          )}
+
+          {cameraError && (
+            <div className="alert alert-error" style={{ marginTop: 14, marginBottom: 0 }}>
+              <Camera size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+              <span>{cameraError}</span>
             </div>
           )}
 
@@ -667,30 +935,77 @@ export default function TakeTestPage() {
         </div>
       )}
 
-      {/* Full-screen BLACK blackout shield on screenshot / window blur */}
+      {/* Full-screen BLACK blackout shield on screenshot / window blur / AI camera violation */}
       {blackoutReason && (
         <div className="exam-blackout-shield">
           <div className="exam-blackout-box">
             <ShieldAlert size={48} color="#f87171" />
             <h2>
-              {blackoutReason === 'screenshot'
-                ? 'Skrinshot olish taqiqlangan!'
-                : 'Ekran xavfsizlik sababli qoraytirildi'}
+              {blackoutReason === 'camera'
+                ? `Kamera qoidabuzarligi (${cameraViolationDetail?.count || cameraViolations} / ${MAX_CAMERA_STRIKES})`
+                : blackoutReason === 'screenshot'
+                  ? 'Skrinshot olish taqiqlangan!'
+                  : 'Ekran xavfsizlik sababli qoraytirildi'}
             </h2>
             <p>
-              {blackoutReason === 'screenshot'
-                ? 'Test savollarini rasmga olish yoki nusxalash man etiladi.'
-                : 'Boshqa oyna yoki dasturga o\'tilgani aniqlandi. Testni davom ettirish uchun quyidagi tugmani bosing.'}
+              {blackoutReason === 'camera' ? (
+                <>
+                  <strong>{cameraViolationDetail?.reason || "Qo'shimcha odam yoki telefon aniqlandi!"}</strong>
+                  <br />
+                  Iltimos, kadrda yolg'iz qoling va boshqa telefonni olib tashlang. Yana{' '}
+                  <strong>{Math.max(0, MAX_CAMERA_STRIKES - (cameraViolationDetail?.count || cameraViolations))} marta</strong>{' '}
+                  qaytarilsa test avtomatik yakunlanadi!
+                </>
+              ) : blackoutReason === 'screenshot' ? (
+                'Test savollarini rasmga olish yoki nusxalash man etiladi.'
+              ) : (
+                "Boshqa oyna yoki dasturga o'tilgani aniqlandi. Testni davom ettirish uchun quyidagi tugmani bosing."
+              )}
             </p>
             {blackoutReason === 'blur' && (
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={clearBlackout}
-              >
+              <button type="button" className="btn btn-primary" onClick={clearBlackout}>
                 Testga qaytish
               </button>
             )}
+            {blackoutReason === 'camera' && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={unlockCountdown > 0}
+                onClick={() => {
+                  setProctorStatus('watching');
+                  clearBlackout();
+                }}
+              >
+                {unlockCountdown > 0
+                  ? `Testga qaytish (${unlockCountdown} s)`
+                  : 'Testga qaytish'}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Hidden canvas for AI camera frame snapshots */}
+      {cameraProctoring && <canvas ref={proctorCanvasRef} style={{ display: 'none' }} />}
+
+      {/* Compact floating front-camera monitor (PiP) */}
+      {cameraProctoring && (
+        <div className={`proctor-pip-box ${proctorStatus === 'alert' ? 'alert' : ''}`}>
+          <video ref={proctorVideoRef} autoPlay playsInline muted className="proctor-pip-video" />
+          <div className="proctor-pip-badge">
+            <span
+              className={`proctor-dot ${
+                proctorStatus === 'alert'
+                  ? 'red'
+                  : proctorStatus === 'checking'
+                    ? 'amber'
+                    : cameraReady
+                      ? 'green'
+                      : 'amber'
+              }`}
+            />
+            <span>AI: {cameraViolations}/{MAX_CAMERA_STRIKES}</span>
           </div>
         </div>
       )}
@@ -730,15 +1045,27 @@ export default function TakeTestPage() {
               </span>
             )}
           </div>
-          {maxTabSwitches > 0 && (
-            <span
-              className={`exam-sec-counter ${
-                tabSwitches === 0 ? '' : tabSwitches === 1 ? 'warn' : 'danger'
-              }`}
-            >
-              Oyna almashtirish: {tabSwitches} / {maxTabSwitches}
-            </span>
-          )}
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {cameraProctoring && (
+              <span
+                className={`exam-sec-counter ${
+                  cameraViolations === 0 ? '' : cameraViolations === 1 ? 'warn' : 'danger'
+                }`}
+              >
+                <Camera size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                Kamera: {cameraViolations} / {MAX_CAMERA_STRIKES}
+              </span>
+            )}
+            {maxTabSwitches > 0 && (
+              <span
+                className={`exam-sec-counter ${
+                  tabSwitches === 0 ? '' : tabSwitches === 1 ? 'warn' : 'danger'
+                }`}
+              >
+                Oyna almashtirish: {tabSwitches} / {maxTabSwitches}
+              </span>
+            )}
+          </div>
         </div>
       )}
 
