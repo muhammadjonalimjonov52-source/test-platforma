@@ -11,7 +11,8 @@ import {
   GraduationCap,
   Sparkles,
   FileEdit,
-  MessageCircle
+  MessageCircle,
+  PenTool
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 
@@ -101,6 +102,10 @@ export default function Layout({ children }) {
           <NavLink to="/ai-chat" className="nav-link" onClick={closeSidebar}>
             <Sparkles size={18} />
             <span>AI Yordamchi</span>
+          </NavLink>
+          <NavLink to="/handwriting" className="nav-link" onClick={closeSidebar}>
+            <PenTool size={18} />
+            <span>Qo'l yozma AI</span>
           </NavLink>
           <NavLink to="/contact" className="nav-link" onClick={closeSidebar}>
             <MessageCircle size={18} />

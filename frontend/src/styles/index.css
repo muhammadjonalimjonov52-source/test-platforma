@@ -3893,3 +3893,332 @@ textarea {
   border-color: var(--primary);
   background: var(--primary-soft);
 }
+
+/* =====================================================================
+   Qo'l yozma AI (Atrabotka) Studio
+   ===================================================================== */
+.hw-studio-layout {
+  display: grid;
+  grid-template-columns: minmax(320px, 430px) minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+
+.hw-controls-col {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.hw-card {
+  padding: 20px;
+}
+
+.hw-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 14px;
+}
+
+.hw-form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.hw-provider-note {
+  margin-top: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #059669;
+}
+
+.hw-style-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+.hw-style-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  width: 100%;
+  padding: 10px 13px;
+  border-radius: 11px;
+  border: 1.5px solid var(--border);
+  background: var(--surface-alt);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+}
+
+.hw-style-card:hover {
+  border-color: var(--primary);
+}
+
+.hw-style-card.active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+}
+
+.hw-style-sample {
+  font-size: 24px;
+  line-height: 1.15;
+}
+
+.hw-style-meta strong {
+  display: block;
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.hw-style-meta span {
+  display: block;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.hw-sub-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #334155;
+  margin: 14px 0 7px;
+}
+
+.hw-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.hw-paper-chip,
+.hw-ink-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 11px;
+  border-radius: 9px;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.hw-paper-chip.active,
+.hw-ink-chip.active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.hw-paper-swatch {
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  border: 1px solid #cbd5e1;
+}
+
+.hw-ink-dot {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.18);
+}
+
+.hw-realism-toggle {
+  margin-top: 14px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  cursor: pointer;
+}
+
+.hw-realism-toggle input {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  accent-color: var(--primary);
+}
+
+.hw-realism-toggle strong {
+  display: block;
+  font-size: 13px;
+}
+
+.hw-realism-toggle span {
+  display: block;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.hw-text-editor {
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 13.5px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.hw-preview-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  position: sticky;
+  top: 16px;
+}
+
+.hw-preview-toolbar {
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.hw-rendering-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.hw-pages-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.hw-page-card {
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid #cbd5e1;
+  background: #e2e8f0;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.14);
+}
+
+.hw-page-img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.hw-page-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 14px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.hw-history-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 10px;
+}
+
+.hw-history-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+}
+
+.hw-history-open {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: none;
+  border: none;
+  text-align: left;
+  cursor: pointer;
+  padding: 0;
+  flex: 1;
+  min-width: 0;
+}
+
+.hw-history-open strong {
+  display: block;
+  font-size: 13px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hw-history-open span {
+  display: block;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.hw-print-only {
+  display: none;
+}
+
+@media (max-width: 980px) {
+  .hw-studio-layout {
+    grid-template-columns: 1fr;
+  }
+  .hw-preview-col {
+    position: static;
+  }
+  .hw-form-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+@page portraitSheet {
+  size: A4 portrait;
+  margin: 0;
+}
+
+@media print {
+  body.hw-printing-active {
+    background: #ffffff !important;
+  }
+  body.hw-printing-active .hw-print-only {
+    display: block !important;
+  }
+  body.hw-printing-active .hw-print-sheet {
+    page: portraitSheet;
+    width: 100% !important;
+    page-break-after: always;
+    break-after: page;
+  }
+  body.hw-printing-active .hw-print-sheet:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+  body.hw-printing-active .hw-print-sheet img {
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+  }
+}
