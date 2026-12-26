@@ -5724,3 +5724,262 @@ textarea {
     grid-template-columns: 1fr;
   }
 }
+
+/* ===================== AUTH VOICE GUIDE ASSISTANT ===================== */
+.vg-container {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 1200;
+  max-width: calc(100vw - 24px);
+}
+
+.vg-card {
+  width: 348px;
+  max-width: calc(100vw - 24px);
+  background: #ffffff;
+  border: 1px solid #c7d2fe;
+  border-radius: 16px;
+  padding: 14px 16px;
+  box-shadow: 0 18px 44px rgba(30, 27, 75, 0.2);
+  animation: vgSlideUp 0.28s ease-out;
+}
+
+@keyframes vgSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.vg-prompt-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.vg-icon-badge {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.vg-icon-badge.pulse {
+  animation: vgPulse 2s infinite;
+}
+
+@keyframes vgPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(79, 70, 229, 0.42);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(79, 70, 229, 0);
+  }
+}
+
+.vg-prompt-text strong {
+  display: block;
+  font-size: 14px;
+  color: #1e1b4b;
+  margin-bottom: 2px;
+}
+
+.vg-prompt-text p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.42;
+  color: #475569;
+}
+
+.vg-prompt-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.vg-player-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.vg-player-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13.5px;
+  color: #1e1b4b;
+}
+
+.vg-wave {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2.5px;
+  height: 16px;
+}
+
+.vg-wave span {
+  width: 3px;
+  height: 6px;
+  border-radius: 3px;
+  background: #4f46e5;
+}
+
+.vg-wave.active span {
+  animation: vgBar 0.9s ease-in-out infinite;
+}
+.vg-wave.active span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.vg-wave.active span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+.vg-wave.active span:nth-child(4) {
+  animation-delay: 0.45s;
+}
+
+@keyframes vgBar {
+  0%, 100% {
+    height: 5px;
+  }
+  50% {
+    height: 16px;
+  }
+}
+
+.vg-close-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: none;
+  background: #f1f5f9;
+  color: #475569;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.vg-close-btn:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.vg-caption {
+  background: #eef2ff;
+  border-left: 3px solid #4f46e5;
+  border-radius: 8px;
+  padding: 9px 11px;
+  font-size: 12.8px;
+  line-height: 1.42;
+  color: #1e293b;
+  margin-bottom: 10px;
+  min-height: 48px;
+}
+
+.vg-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.vg-time {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  color: #64748b;
+  min-width: 34px;
+}
+
+.vg-seek {
+  flex: 1;
+  appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    #4f46e5 0%,
+    #4f46e5 var(--vg-pct, 0%),
+    #e2e8f0 var(--vg-pct, 0%),
+    #e2e8f0 100%
+  );
+  outline: none;
+  cursor: pointer;
+}
+
+.vg-seek::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #4f46e5;
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 6px rgba(79, 70, 229, 0.4);
+}
+
+.vg-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vg-reg-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #4f46e5;
+  text-decoration: none;
+}
+
+.vg-reg-link:hover {
+  text-decoration: underline;
+}
+
+.vg-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  border: 1.5px solid #c7d2fe;
+  background: #ffffff;
+  color: #312e81;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 12px 28px rgba(30, 27, 75, 0.16);
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.vg-pill-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 16px 32px rgba(30, 27, 75, 0.22);
+}
+
+@media (max-width: 600px) {
+  .vg-container {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    display: flex;
+    justify-content: flex-end;
+  }
+  .vg-card {
+    width: 100%;
+  }
+}

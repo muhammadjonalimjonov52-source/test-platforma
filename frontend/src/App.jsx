@@ -27,6 +27,7 @@ import ClosedResultDetailPage from './pages/ClosedResultDetailPage.jsx';
 import ContactPage from './pages/ContactPage.jsx';
 import HandwritingPage from './pages/HandwritingPage.jsx';
 import PresentationsPage from './pages/PresentationsPage.jsx';
+import AuthVoiceGuide from './components/AuthVoiceGuide.jsx';
 
 function ContactRoute() {
   const { user, loading } = useAuth();
@@ -374,6 +375,7 @@ export default function App() {
 
             <Route path="*" element={<Navigate to="/dashboard" replace />} />
           </Routes>
+          <AuthVoiceGuide />
         </BrowserRouter>
       </AuthProvider>
     </ToastProvider>
