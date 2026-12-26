@@ -16,6 +16,7 @@ import aiRoutes from './routes/ai.js';
 import proctorRoutes from './routes/proctor.js';
 import closedTestsRoutes from './routes/closedTests.js';
 import handwritingRoutes from './routes/handwriting.js';
+import presentationsRoutes from './routes/presentations.js';
 
 initDatabase();
 fs.mkdirSync(path.join(config.uploadsDir, 'questions'), { recursive: true });
@@ -40,6 +41,7 @@ app.use('/api/ai', aiRoutes);
 app.use('/api/proctor', proctorRoutes);
 app.use('/api/closed-tests', closedTestsRoutes);
 app.use('/api/handwriting', handwritingRoutes);
+app.use('/api/presentations', presentationsRoutes);
 
 // Serve built frontend in production if dist exists (never cache index.html)
 if (fs.existsSync(config.frontendDistPath)) {

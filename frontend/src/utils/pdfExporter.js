@@ -32,7 +32,7 @@ function getJpegDimensions(bytes) {
   return { width: 1240, height: 1754 };
 }
 
-export function buildMultiPagePdfBytes(pages) {
+export function buildMultiPagePdfBytes(pages, options = {}) {
   const encoder = new TextEncoder();
   const chunks = [];
   let cursor = 0;
@@ -64,8 +64,8 @@ export function buildMultiPagePdfBytes(pages) {
   //   contentObj = 4 + i*3
   //   pageObj = 5 + i*3
   const pageCount = pages.length;
-  const pageWidthPt = 595.28; // A4 portrait width in pt
-  const pageHeightPt = 841.89; // A4 portrait height in pt
+  const pageWidthPt = Number(options.pageWidthPt) > 0 ? Number(options.pageWidthPt) : 595.28; // A4 portrait width in pt
+  const pageHeightPt = Number(options.pageHeightPt) > 0 ? Number(options.pageHeightPt) : 841.89; // A4 portrait height in pt
 
   const pageIds = [];
   for (let i = 0; i < pageCount; i++) {
@@ -132,9 +132,9 @@ export function buildMultiPagePdfBytes(pages) {
   return out;
 }
 
-export function exportPagesToPdf(pages, filename = 'atrabotka.pdf') {
+export function exportPagesToPdf(pages, filename = 'atrabotka.pdf', options = {}) {
   if (!Array.isArray(pages) || pages.length === 0) return;
-  const pdfBytes = buildMultiPagePdfBytes(pages);
+  const pdfBytes = buildMultiPagePdfBytes(pages, options);
   const blob = new Blob([pdfBytes], { type: 'application/pdf' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -144,4 +144,8 @@ export function exportPagesToPdf(pages, filename = 'atrabotka.pdf') {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+export function exportSlidesToPdf(pages, filename = 'taqdimot.pdf') {
+  exportPagesToPdf(pages, filename, { pageWidthPt: 960, pageHeightPt: 540 });
 }

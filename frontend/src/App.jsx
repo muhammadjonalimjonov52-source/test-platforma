@@ -26,6 +26,7 @@ import TakeClosedTestPage from './pages/TakeClosedTestPage.jsx';
 import ClosedResultDetailPage from './pages/ClosedResultDetailPage.jsx';
 import ContactPage from './pages/ContactPage.jsx';
 import HandwritingPage from './pages/HandwritingPage.jsx';
+import PresentationsPage from './pages/PresentationsPage.jsx';
 
 function ContactRoute() {
   const { user, loading } = useAuth();
@@ -203,6 +204,14 @@ export default function App() {
               }
             />
             <Route
+              path="/presentations"
+              element={
+                <StudentPage>
+                  <PresentationsPage />
+                </StudentPage>
+              }
+            />
+            <Route
               path="/closed-tests"
               element={
                 <StudentPage>
@@ -313,6 +322,14 @@ export default function App() {
               element={
                 <AdminPage>
                   <HandwritingPage />
+                </AdminPage>
+              }
+            />
+            <Route
+              path="/admin/presentations"
+              element={
+                <AdminPage>
+                  <PresentationsPage />
                 </AdminPage>
               }
             />

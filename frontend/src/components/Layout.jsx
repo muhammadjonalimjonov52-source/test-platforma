@@ -12,7 +12,8 @@ import {
   Sparkles,
   FileEdit,
   MessageCircle,
-  PenTool
+  PenTool,
+  Presentation
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 
@@ -106,6 +107,10 @@ export default function Layout({ children }) {
           <NavLink to="/handwriting" className="nav-link" onClick={closeSidebar}>
             <PenTool size={18} />
             <span>Qo'l yozma AI</span>
+          </NavLink>
+          <NavLink to="/presentations" className="nav-link" onClick={closeSidebar}>
+            <Presentation size={18} />
+            <span>Taqdimot AI</span>
           </NavLink>
           <NavLink to="/contact" className="nav-link" onClick={closeSidebar}>
             <MessageCircle size={18} />

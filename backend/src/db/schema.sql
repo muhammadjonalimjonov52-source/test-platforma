@@ -178,6 +178,21 @@ CREATE TABLE IF NOT EXISTS handwriting_notes (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS presentations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  subject TEXT NOT NULL DEFAULT '',
+  topic TEXT NOT NULL DEFAULT '',
+  group_name TEXT NOT NULL DEFAULT '',
+  author_name TEXT NOT NULL DEFAULT '',
+  language TEXT NOT NULL DEFAULT 'uz_latin',
+  theme_id TEXT NOT NULL DEFAULT 'royal_navy',
+  slides_json TEXT NOT NULL DEFAULT '[]',
+  sources_json TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE INDEX IF NOT EXISTS idx_questions_test_id ON questions(test_id);
 CREATE INDEX IF NOT EXISTS idx_options_question_id ON options(question_id);
 CREATE INDEX IF NOT EXISTS idx_attempts_user_id ON attempts(user_id);
@@ -192,3 +207,4 @@ CREATE INDEX IF NOT EXISTS idx_closed_attempts_user_id ON closed_attempts(user_i
 CREATE INDEX IF NOT EXISTS idx_closed_attempts_test_id ON closed_attempts(closed_test_id);
 CREATE INDEX IF NOT EXISTS idx_closed_attempt_answers_attempt_id ON closed_attempt_answers(closed_attempt_id);
 CREATE INDEX IF NOT EXISTS idx_handwriting_notes_user_id ON handwriting_notes(user_id);
+CREATE INDEX IF NOT EXISTS idx_presentations_user_id ON presentations(user_id);
