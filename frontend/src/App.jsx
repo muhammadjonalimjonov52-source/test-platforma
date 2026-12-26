@@ -29,6 +29,7 @@ import HandwritingPage from './pages/HandwritingPage.jsx';
 import PresentationsPage from './pages/PresentationsPage.jsx';
 import NewsPage from './pages/NewsPage.jsx';
 import AdminNewsPage from './pages/AdminNewsPage.jsx';
+import VoiceCompanionPage from './pages/VoiceCompanionPage.jsx';
 import AuthVoiceGuide from './components/AuthVoiceGuide.jsx';
 import DashboardVoiceGuide from './components/DashboardVoiceGuide.jsx';
 
@@ -224,6 +225,14 @@ export default function App() {
               }
             />
             <Route
+              path="/companion"
+              element={
+                <StudentPage>
+                  <VoiceCompanionPage />
+                </StudentPage>
+              }
+            />
+            <Route
               path="/closed-tests"
               element={
                 <StudentPage>
@@ -350,6 +359,14 @@ export default function App() {
               element={
                 <AdminPage>
                   <AdminNewsPage />
+                </AdminPage>
+              }
+            />
+            <Route
+              path="/admin/companion"
+              element={
+                <AdminPage>
+                  <VoiceCompanionPage />
                 </AdminPage>
               }
             />

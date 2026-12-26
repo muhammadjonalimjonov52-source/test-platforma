@@ -18,7 +18,8 @@ import {
   MessageCircle,
   PenTool,
   Presentation,
-  Newspaper
+  Newspaper,
+  Mic
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 
@@ -126,6 +127,10 @@ export default function AdminLayout({ children }) {
           <NavLink to="/admin/news" className="nav-link" onClick={closeSidebar}>
             <Newspaper size={18} />
             <span>Yangiliklar</span>
+          </NavLink>
+          <NavLink to="/admin/companion" className="nav-link" onClick={closeSidebar}>
+            <Mic size={18} />
+            <span>3D AI Suhbatdosh</span>
           </NavLink>
           <NavLink to="/admin/contact" className="nav-link" onClick={closeSidebar}>
             <MessageCircle size={18} />
