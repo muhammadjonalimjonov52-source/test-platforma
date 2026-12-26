@@ -8,6 +8,7 @@ import { getDb, runInTransaction } from '../db/database.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
 import { parsePdfBuffer } from '../services/pdfParser.js';
 import { parseCodeInput } from '../services/codeParser.js';
+import { getAiConfig } from '../services/aiService.js';
 
 const router = express.Router();
 const LABELS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
@@ -270,6 +271,107 @@ router.post('/parse-code', authenticate, requireRole('superadmin', 'admin'), (re
   } catch (err) {
     return res.status(400).json({ error: err.message });
   }
+});
+
+// Auto-solve missing correct answers for imported questions via Gemini AI
+router.post('/ai-solve-missing', authenticate, requireRole('superadmin', 'admin'), async (req, res) => {
+  const db = getDb();
+  const cfg = getAiConfig(db);
+  if (!cfg.enabled || !cfg.apiKey || cfg.effectiveProvider !== 'gemini') {
+    return res.status(400).json({
+      error: "AI javob aniqlash uchun Google Gemini API kaliti ulangan bo'lishi kerak"
+    });
+  }
+
+  const subject = String(req.body.subject || 'Umumiy fan').trim().slice(0, 100);
+  const rawList = Array.isArray(req.body.questions) ? req.body.questions.slice(0, 60) : [];
+  const validItems = rawList
+    .filter((q) => q && String(q.question_text || '').trim() && Array.isArray(q.options) && q.options.length >= 2)
+    .map((q) => ({
+      index: Number(q.index),
+      question_text: String(q.question_text || '').trim().slice(0, 700),
+      options: q.options.slice(0, 8).map((o, i) => ({
+        label: String(o?.label || LABELS[i] || String(i + 1)).toUpperCase(),
+        option_text: String(o?.option_text || '').trim().slice(0, 260)
+      }))
+    }));
+
+  if (validItems.length === 0) {
+    return res.json({ answers: [], provider_used: 'none' });
+  }
+
+  const models = [
+    ...new Set([cfg.model, 'gemini-3-flash-preview', 'gemini-3.1-flash-lite', 'gemini-flash-latest'].filter(Boolean))
+  ];
+
+  async function callBatch(batch) {
+    const prompt = [
+      `Siz ${subject} fani bo'yicha ekspert o'qituvchisiz.`,
+      `Quyidagi test savollarining har biri uchun yagona TO'G'RI variant harfini (A/B/C/D...) va 1 qisqa izoh bering.`,
+      `Faqat sof JSON massiv qaytaring: [{"index": 0, "answer": "C", "explanation": "..."}]`,
+      '',
+      JSON.stringify(batch)
+    ].join('\n');
+
+    for (const model of models) {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        model
+      )}:generateContent`;
+      try {
+        const resp = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.apiKey },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            generationConfig: {
+              temperature: 0.15,
+              maxOutputTokens: 3200,
+              responseMimeType: 'application/json',
+              ...(model.includes('gemini-3') ? { thinkingConfig: { thinkingBudget: 0 } } : {})
+            }
+          }),
+          signal: AbortSignal.timeout(35000)
+        });
+        if (!resp.ok) continue;
+        const data = await resp.json();
+        const text = (data?.candidates?.[0]?.content?.parts || [])
+          .filter((p) => !p.thought && typeof p.text === 'string')
+          .map((p) => p.text)
+          .join('')
+          .trim()
+          .replace(/^```(?:json)?\s*/i, '')
+          .replace(/\s*```$/i, '');
+        const parsed = JSON.parse(text);
+        if (Array.isArray(parsed)) {
+          return { parsed, model };
+        }
+      } catch {
+        continue;
+      }
+    }
+    return { parsed: [], model: '' };
+  }
+
+  const allAnswers = [];
+  let modelUsed = '';
+  for (let i = 0; i < validItems.length; i += 10) {
+    const batch = validItems.slice(i, i + 10);
+    const { parsed, model } = await callBatch(batch);
+    if (model) modelUsed = model;
+    for (const item of parsed) {
+      const idx = Number(item?.index);
+      const ans = String(item?.answer || '').trim().toUpperCase().slice(0, 1);
+      if (Number.isInteger(idx) && LABELS.includes(ans)) {
+        allAnswers.push({
+          index: idx,
+          answer: ans,
+          explanation: String(item?.explanation || '').trim().slice(0, 320)
+        });
+      }
+    }
+  }
+
+  return res.json({ answers: allAnswers, provider_used: modelUsed || 'gemini' });
 });
 
 // Upload question image

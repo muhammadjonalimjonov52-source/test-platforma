@@ -120,6 +120,57 @@ export default function TestBuilderPage() {
   const [codeInput, setCodeInput] = useState('');
   const [codeFormat, setCodeFormat] = useState('auto');
   const [codeParsing, setCodeParsing] = useState(false);
+  const [aiSolving, setAiSolving] = useState(false);
+
+  const handleAiSolveMissing = async () => {
+    const pending = questions
+      .map((q, idx) => ({ q, idx }))
+      .filter(({ q }) => (q.options || []).length >= 2 && !(q.options || []).some((o) => o.is_correct));
+    if (pending.length === 0) {
+      notify("Barcha variantli savollarda to'g'ri javob belgilangan", 'info');
+      return;
+    }
+    setAiSolving(true);
+    try {
+      const res = await api.post('/api/tests/ai-solve-missing', {
+        subject: meta.category || meta.title || 'Umumiy fan',
+        questions: pending.map(({ q, idx }) => ({
+          index: idx,
+          question_text: q.question_text,
+          options: q.options
+        }))
+      });
+      const ansMap = new Map((res.answers || []).map((a) => [a.index, a]));
+      if (ansMap.size === 0) {
+        notify('AI javoblarni aniqlay olmadi, qayta urinib ko‘ring', 'warning');
+        return;
+      }
+      setQuestions((prev) =>
+        prev.map((q, idx) => {
+          const hit = ansMap.get(idx);
+          if (!hit) return q;
+          return {
+            ...q,
+            explanation: q.explanation || hit.explanation || '',
+            needsAnswerReview: false,
+            options: (q.options || []).map((o) => ({
+              ...o,
+              is_correct: String(o.label || '').toUpperCase() === hit.answer
+            }))
+          };
+        })
+      );
+      setWarnings((prev) => prev.filter((w) => !w.includes("to'g'ri javob aniqlanmadi")));
+      notify(
+        `${ansMap.size} ta savol uchun to‘g‘ri javob AI (${res.provider_used}) yordamida belgilandi! Saqlashdan oldin tekshirib chiqing.`,
+        'success'
+      );
+    } catch (err) {
+      notify(err.message || 'AI javob aniqlashda xatolik', 'error');
+    } finally {
+      setAiSolving(false);
+    }
+  };
 
   useEffect(() => {
     if (!isEditing) return;
@@ -723,12 +774,29 @@ export default function TestBuilderPage() {
         )}
 
         {warnings.length > 0 && (
-          <div className="alert alert-warning" style={{ marginTop: 14, flexDirection: 'column' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700 }}>
-              <AlertTriangle size={16} />
-              <span>E'tibor bering ({warnings.length} ta ogohlantirish):</span>
+          <div className="alert alert-warning" style={{ marginTop: 14, flexDirection: 'column', gap: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700 }}>
+                <AlertTriangle size={16} />
+                <span>E'tibor bering ({warnings.length} ta ogohlantirish):</span>
+              </div>
+              {questions.some((q) => (q.options || []).length >= 2 && !(q.options || []).some((o) => o.is_correct)) && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={handleAiSolveMissing}
+                  disabled={aiSolving}
+                >
+                  {aiSolving ? <span className="spinner spinner-sm" /> : <Sparkles size={14} />}
+                  <span>
+                    {aiSolving
+                      ? 'AI javoblarni aniqlamoqda...'
+                      : "AI bilan to'g'ri javoblarni belgilash"}
+                  </span>
+                </button>
+              )}
             </div>
-            <ul style={{ margin: '4px 0 0 18px', padding: 0, lineHeight: 1.55 }}>
+            <ul style={{ margin: '2px 0 0 18px', padding: 0, lineHeight: 1.55 }}>
               {warnings.map((w, i) => (
                 <li key={i}>{w}</li>
               ))}
@@ -753,10 +821,18 @@ export default function TestBuilderPage() {
             Jami: <strong>{questions.length} ta savol</strong>
           </span>
           {missingCorrectCount > 0 && (
-            <span className="badge badge-amber">
-              <AlertTriangle size={12} /> {missingCorrectCount} ta savolda to'g'ri javob
-              belgilanmagan
-            </span>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={handleAiSolveMissing}
+              disabled={aiSolving}
+              style={{ borderColor: '#f59e0b', color: '#92400e', background: '#fffbeb' }}
+            >
+              {aiSolving ? <span className="spinner spinner-sm" /> : <Sparkles size={13} />}
+              <span>
+                {aiSolving ? 'AI...' : `AI javob topsin (${missingCorrectCount})`}
+              </span>
+            </button>
           )}
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
