@@ -12,10 +12,14 @@ import {
   Clock,
   ShieldAlert,
   Sparkles,
-  FileEdit
+  FileEdit,
+  Newspaper,
+  Eye,
+  Pin
 } from 'lucide-react';
-import { api } from '../api/client.js';
+import { api, resolveAssetUrl } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { NewsArticleModal } from './NewsPage.jsx';
 
 function formatDate(dateStr) {
   if (!dateStr) return '—';
@@ -35,15 +39,23 @@ export default function DashboardPage({ mode = 'student' }) {
   const { user, isSuperadmin } = useAuth();
   const isAdminView = mode === 'admin';
   const [data, setData] = useState(null);
+  const [latestNews, setLatestNews] = useState([]);
+  const [activeArticle, setActiveArticle] = useState(null);
+  const [modalLoading, setModalLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
     let active = true;
-    api
-      .get('/api/stats/overview')
-      .then((res) => {
-        if (active) setData(res);
+    const reqs = [api.get('/api/stats/overview')];
+    if (!isAdminView) {
+      reqs.push(api.get('/api/news?limit=3').catch(() => ({ news: [] })));
+    }
+    Promise.all(reqs)
+      .then(([statsRes, newsRes]) => {
+        if (!active) return;
+        setData(statsRes);
+        if (newsRes?.news) setLatestNews(newsRes.news);
       })
       .catch((err) => {
         if (active) setError(err.message);
@@ -54,7 +66,23 @@ export default function DashboardPage({ mode = 'student' }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [isAdminView]);
+
+  const openArticle = async (item) => {
+    setActiveArticle(item);
+    setModalLoading(true);
+    try {
+      const res = await api.get(`/api/news/${item.id}`);
+      setActiveArticle(res.article);
+      setLatestNews((prev) =>
+        prev.map((n) => (n.id === item.id ? { ...n, views: res.article.views } : n))
+      );
+    } catch {
+      // keep preview
+    } finally {
+      setModalLoading(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -266,7 +294,71 @@ export default function DashboardPage({ mode = 'student' }) {
             <span>Oxirgi urinishlar va xatolar tahlili</span>
           </div>
         </Link>
+
+        <Link to={isAdminView ? '/admin/news' : '/news'} className="quick-card">
+          <div className="stat-icon indigo">
+            <Newspaper size={20} />
+          </div>
+          <div>
+            <strong>{isAdminView ? 'Yangiliklar boshqaruvi' : 'Yangiliklar'}</strong>
+            <span>{isAdminView ? 'Yangi e’lon va rasmli xabarlar joylash' : 'Ta’lim, fan va platforma yangiliklari'}</span>
+          </div>
+        </Link>
       </div>
+
+      {!isAdminView && latestNews.length > 0 && (
+        <div className="card" style={{ marginBottom: 20 }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              marginBottom: 14,
+              gap: 10
+            }}
+          >
+            <h2 className="card-title" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Newspaper size={19} color="#4f46e5" />
+              <span>So‘nggi yangiliklar</span>
+            </h2>
+            <Link to="/news" className="btn btn-secondary btn-sm">
+              <span>Barchasi</span>
+              <ArrowRight size={14} />
+            </Link>
+          </div>
+
+          <div className="news-grid news-grid-3">
+            {latestNews.map((item) => (
+              <article key={item.id} className="news-card" onClick={() => openArticle(item)}>
+                <div className="news-card-media">
+                  {item.image_url ? (
+                    <img src={resolveAssetUrl(item.image_url)} alt={item.title} loading="lazy" />
+                  ) : (
+                    <div className="news-card-placeholder">
+                      <Newspaper size={28} />
+                    </div>
+                  )}
+                  {item.is_pinned && (
+                    <span className="news-pin-pill">
+                      <Pin size={11} /> Muhim
+                    </span>
+                  )}
+                </div>
+                <div className="news-card-body">
+                  <div className="news-meta-row">
+                    <span className="badge badge-indigo">{item.category}</span>
+                    <span className="news-meta-item">
+                      <Eye size={12} /> {item.views}
+                    </span>
+                  </div>
+                  <h3 className="news-card-title">{item.title}</h3>
+                  <p className="news-card-summary">{item.summary}</p>
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="card">
         <div
@@ -348,6 +440,17 @@ export default function DashboardPage({ mode = 'student' }) {
           </div>
         )}
       </div>
+
+      {(activeArticle || modalLoading) && (
+        <NewsArticleModal
+          article={activeArticle}
+          loading={modalLoading}
+          onClose={() => {
+            setActiveArticle(null);
+            setModalLoading(false);
+          }}
+        />
+      )}
     </div>
   );
 }

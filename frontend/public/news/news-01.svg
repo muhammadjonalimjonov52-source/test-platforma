@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1e3a8a"/>
+      <stop offset="100%" stop-color="#3b82f6"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="675" fill="url(#bg)"/>
+  <circle cx="1060" cy="80" r="240" fill="#ffffff" fill-opacity="0.08"/>
+  <circle cx="110" cy="610" r="190" fill="#000000" fill-opacity="0.1"/>
+  <rect x="76" y="168" width="282" height="44" rx="22" fill="#fbbf24" fill-opacity="0.95"/>
+  <text x="217" y="197" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="18" font-weight="800" letter-spacing="1.2" fill="#0f172a">MILLIY SERTIFIKAT</text>
+  <text x="76" y="294" font-family="Georgia,serif" font-size="60" font-weight="700" fill="#ffffff">11 ta yangi til va</text>
+  <text x="76" y="366" font-family="Georgia,serif" font-size="60" font-weight="700" fill="#ffffff">huquqshunoslik</text>
+  <text x="76" y="428" font-family="Inter,Arial,sans-serif" font-size="25" font-weight="500" fill="#f1f5f9" fill-opacity="0.92">411-sonli qaror · 2026–2027 o‘quv yili</text>
+  <rect x="76" y="468" width="128" height="8" rx="4" fill="#fbbf24"/>
+  <text x="76" y="610" font-family="Inter,Arial,sans-serif" font-size="20" font-weight="700" fill="#ffffff" fill-opacity="0.72">TEST PLATFORMA · YANGILIKLAR</text>
+  <g transform="translate(820,170)">
+      <rect x="0" y="0" width="260" height="310" rx="22" fill="#fff" fill-opacity="0.14" stroke="#fff" stroke-opacity="0.35" stroke-width="3"/>
+      <circle cx="130" cy="105" r="52" fill="#fbbf24" fill-opacity="0.9"/>
+      <text x="130" y="121" text-anchor="middle" font-family="Georgia,serif" font-size="48" font-weight="700" fill="#1e3a8a">A+</text>
+      <rect x="44" y="188" width="172" height="16" rx="8" fill="#fff" fill-opacity="0.75"/>
+      <rect x="64" y="220" width="132" height="12" rx="6" fill="#fff" fill-opacity="0.45"/>
+      <rect x="52" y="248" width="156" height="12" rx="6" fill="#fff" fill-opacity="0.45"/>
+    </g>
+</svg>

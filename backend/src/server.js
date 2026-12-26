@@ -17,9 +17,11 @@ import proctorRoutes from './routes/proctor.js';
 import closedTestsRoutes from './routes/closedTests.js';
 import handwritingRoutes from './routes/handwriting.js';
 import presentationsRoutes from './routes/presentations.js';
+import newsRoutes from './routes/news.js';
 
 initDatabase();
 fs.mkdirSync(path.join(config.uploadsDir, 'questions'), { recursive: true });
+fs.mkdirSync(path.join(config.uploadsDir, 'news'), { recursive: true });
 
 const app = express();
 app.use(cors());
@@ -42,6 +44,7 @@ app.use('/api/proctor', proctorRoutes);
 app.use('/api/closed-tests', closedTestsRoutes);
 app.use('/api/handwriting', handwritingRoutes);
 app.use('/api/presentations', presentationsRoutes);
+app.use('/api/news', newsRoutes);
 
 // Serve built frontend in production if dist exists (never cache index.html)
 if (fs.existsSync(config.frontendDistPath)) {

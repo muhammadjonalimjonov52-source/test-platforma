@@ -193,6 +193,21 @@ CREATE TABLE IF NOT EXISTS presentations (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS news (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  summary TEXT NOT NULL DEFAULT '',
+  content TEXT NOT NULL DEFAULT '',
+  category TEXT NOT NULL DEFAULT 'Ta''lim',
+  image_url TEXT NOT NULL DEFAULT '',
+  is_published INTEGER NOT NULL DEFAULT 1,
+  is_pinned INTEGER NOT NULL DEFAULT 0,
+  views INTEGER NOT NULL DEFAULT 0,
+  author_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE INDEX IF NOT EXISTS idx_questions_test_id ON questions(test_id);
 CREATE INDEX IF NOT EXISTS idx_options_question_id ON options(question_id);
 CREATE INDEX IF NOT EXISTS idx_attempts_user_id ON attempts(user_id);
@@ -208,3 +223,4 @@ CREATE INDEX IF NOT EXISTS idx_closed_attempts_test_id ON closed_attempts(closed
 CREATE INDEX IF NOT EXISTS idx_closed_attempt_answers_attempt_id ON closed_attempt_answers(closed_attempt_id);
 CREATE INDEX IF NOT EXISTS idx_handwriting_notes_user_id ON handwriting_notes(user_id);
 CREATE INDEX IF NOT EXISTS idx_presentations_user_id ON presentations(user_id);
+CREATE INDEX IF NOT EXISTS idx_news_published_created ON news(is_published, is_pinned, created_at);

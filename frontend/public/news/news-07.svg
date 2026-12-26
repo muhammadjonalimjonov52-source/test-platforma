@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0c4a6e"/>
+      <stop offset="100%" stop-color="#0284c7"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="675" fill="url(#bg)"/>
+  <circle cx="1060" cy="80" r="240" fill="#ffffff" fill-opacity="0.08"/>
+  <circle cx="110" cy="610" r="190" fill="#000000" fill-opacity="0.1"/>
+  <rect x="76" y="168" width="282" height="44" rx="22" fill="#7dd3fc" fill-opacity="0.95"/>
+  <text x="217" y="197" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="18" font-weight="800" letter-spacing="1.2" fill="#0f172a">RAQAMLI STRATEGIA</text>
+  <text x="76" y="294" font-family="Georgia,serif" font-size="60" font-weight="700" fill="#ffffff">ai.gov.uz portali</text>
+  <text x="76" y="366" font-family="Georgia,serif" font-size="60" font-weight="700" fill="#ffffff">va 2030 maqsadlari</text>
+  <text x="76" y="428" font-family="Inter,Arial,sans-serif" font-size="25" font-weight="500" fill="#f1f5f9" fill-opacity="0.92">$1,5 mlrd SI xizmatlari · Top-50 reyting</text>
+  <rect x="76" y="468" width="128" height="8" rx="4" fill="#7dd3fc"/>
+  <text x="76" y="610" font-family="Inter,Arial,sans-serif" font-size="20" font-weight="700" fill="#ffffff" fill-opacity="0.72">TEST PLATFORMA · YANGILIKLAR</text>
+  <g transform="translate(805,175)">
+      <rect x="10" y="25" width="280" height="270" rx="20" fill="#fff" fill-opacity="0.12" stroke="#fff" stroke-opacity="0.3" stroke-width="2.5"/>
+      <polyline points="42,240 102,190 162,155 215,105 262,68" fill="none" stroke="#fde047" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="262" cy="68" r="12" fill="#fde047"/>
+      <circle cx="162" cy="155" r="8" fill="#fff"/>
+      <circle cx="102" cy="190" r="8" fill="#fff"/>
+      <text x="150" y="272" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="22" font-weight="800" fill="#e0f2fe">2025 → 2030</text>
+    </g>
+</svg>

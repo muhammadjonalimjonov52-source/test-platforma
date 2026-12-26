@@ -21,6 +21,7 @@ import {
   ensureKimyoSeeded,
   ensureKimyoClosedTestSeeded
 } from './seedKimyoMilliySertifikat.js';
+import { ensureNewsSeeded } from './seedNews.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -295,4 +296,5 @@ function seedSuperadminAndDemoTest(db) {
   ensureBiologiyaClosedTestSeeded(db);
   ensureKimyoSeeded(db);
   ensureKimyoClosedTestSeeded(db);
+  ensureNewsSeeded(db);
 }

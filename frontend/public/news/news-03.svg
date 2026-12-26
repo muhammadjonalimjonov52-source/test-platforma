@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f766e"/>
+      <stop offset="100%" stop-color="#0d9488"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="675" fill="url(#bg)"/>
+  <circle cx="1060" cy="80" r="240" fill="#ffffff" fill-opacity="0.08"/>
+  <circle cx="110" cy="610" r="190" fill="#000000" fill-opacity="0.1"/>
+  <rect x="76" y="168" width="200" height="44" rx="22" fill="#fcd34d" fill-opacity="0.95"/>
+  <text x="176" y="197" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="18" font-weight="800" letter-spacing="1.2" fill="#0f172a">OLIY TA’LIM</text>
+  <text x="76" y="294" font-family="Georgia,serif" font-size="60" font-weight="700" fill="#ffffff">Maksimal va</text>
+  <text x="76" y="366" font-family="Georgia,serif" font-size="60" font-weight="700" fill="#ffffff">proporsional ballar</text>
+  <text x="76" y="428" font-family="Inter,Arial,sans-serif" font-size="25" font-weight="500" fill="#f1f5f9" fill-opacity="0.92">A+ / A — 100% ball, B+ / B / C+ / C — ulushli</text>
+  <rect x="76" y="468" width="128" height="8" rx="4" fill="#fcd34d"/>
+  <text x="76" y="610" font-family="Inter,Arial,sans-serif" font-size="20" font-weight="700" fill="#ffffff" fill-opacity="0.72">TEST PLATFORMA · YANGILIKLAR</text>
+  <g transform="translate(810,185)">
+      <rect x="0" y="190" width="54" height="110" rx="10" fill="#fff" fill-opacity="0.4"/>
+      <rect x="74" y="140" width="54" height="160" rx="10" fill="#fff" fill-opacity="0.6"/>
+      <rect x="148" y="85" width="54" height="215" rx="10" fill="#fcd34d" fill-opacity="0.85"/>
+      <rect x="222" y="25" width="54" height="275" rx="10" fill="#ffffff"/>
+      <text x="27" y="176" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="22" font-weight="800" fill="#fff">C+</text>
+      <text x="101" y="126" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="22" font-weight="800" fill="#fff">B</text>
+      <text x="175" y="70" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="22" font-weight="800" fill="#fcd34d">B+</text>
+      <text x="249" y="12" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="24" font-weight="800" fill="#fff">A+</text>
+    </g>
+</svg>

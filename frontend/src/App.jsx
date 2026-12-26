@@ -27,6 +27,8 @@ import ClosedResultDetailPage from './pages/ClosedResultDetailPage.jsx';
 import ContactPage from './pages/ContactPage.jsx';
 import HandwritingPage from './pages/HandwritingPage.jsx';
 import PresentationsPage from './pages/PresentationsPage.jsx';
+import NewsPage from './pages/NewsPage.jsx';
+import AdminNewsPage from './pages/AdminNewsPage.jsx';
 import AuthVoiceGuide from './components/AuthVoiceGuide.jsx';
 import DashboardVoiceGuide from './components/DashboardVoiceGuide.jsx';
 
@@ -214,6 +216,14 @@ export default function App() {
               }
             />
             <Route
+              path="/news"
+              element={
+                <StudentPage>
+                  <NewsPage />
+                </StudentPage>
+              }
+            />
+            <Route
               path="/closed-tests"
               element={
                 <StudentPage>
@@ -332,6 +342,14 @@ export default function App() {
               element={
                 <AdminPage>
                   <PresentationsPage />
+                </AdminPage>
+              }
+            />
+            <Route
+              path="/admin/news"
+              element={
+                <AdminPage>
+                  <AdminNewsPage />
                 </AdminPage>
               }
             />
