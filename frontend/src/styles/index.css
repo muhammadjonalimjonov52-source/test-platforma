@@ -1859,14 +1859,27 @@ textarea {
 }
 
 .cert-emblem-badge {
-  width: clamp(76px, 16%, 126px);
+  width: clamp(82px, 17%, 134px);
   aspect-ratio: 1 / 1;
   border-radius: 50%;
   box-shadow: 0 8px 22px rgba(102, 74, 24, 0.22);
   background: #ffffff;
+  border: 2.5px solid #c6a152;
+  padding: 5px;
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.cert-emblem-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  transform: scale(1.24);
+  display: block;
 }
 
 .cert-emblem-svg {
@@ -1923,7 +1936,7 @@ textarea {
 
 .cert-kv-row {
   display: grid;
-  grid-template-columns: 45% 55%;
+  grid-template-columns: 38% 62%;
   align-items: baseline;
   gap: 10px;
   font-size: clamp(10.5px, 1.75vw, 17.5px);
@@ -1931,8 +1944,12 @@ textarea {
   padding: 5px 0;
 }
 
+.cert-kv-code {
+  grid-template-columns: 34% 66%;
+}
+
 .cert-kv-wide {
-  grid-template-columns: 60% 40%;
+  grid-template-columns: 56% 44%;
 }
 
 .cert-label {
@@ -2034,7 +2051,7 @@ textarea {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  padding: 1.2% 0;
+  padding: 4.5% 0 1.2%;
   font-size: clamp(11.5px, 1.9vw, 18.5px);
 }
 
@@ -2088,13 +2105,13 @@ textarea {
 }
 
 .cert-qr-box {
-  width: clamp(74px, 15%, 124px);
+  width: clamp(92px, 17.5%, 140px);
   aspect-ratio: 1 / 1;
   background: #ffffff;
-  border: 1px solid rgba(180, 146, 76, 0.38);
-  border-radius: 8px;
-  padding: 6px;
-  box-shadow: 0 8px 20px rgba(85, 62, 20, 0.16);
+  border: 1px solid rgba(180, 146, 76, 0.35);
+  border-radius: 10px;
+  padding: 7px;
+  box-shadow: 0 10px 24px rgba(85, 62, 20, 0.18);
   display: flex;
   align-items: center;
   justify-content: center;

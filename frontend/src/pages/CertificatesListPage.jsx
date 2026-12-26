@@ -1,7 +1,9 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { Award, Download, Eye, FileDown, Search, ShieldCheck } from 'lucide-react';
+import { Award, Download, Eye, FileDown, Search, ShieldCheck, X } from 'lucide-react';
 import { api } from '../api/client.js';
+import { useAuth } from '../context/AuthContext.jsx';
+import CertificateCard from '../components/CertificateCard.jsx';
 import { downloadCertificatePng, downloadCertificatePdf } from '../utils/certificateCanvas.js';
 import { getCertificateGrade } from '../utils/certificateMeta.js';
 
@@ -19,11 +21,26 @@ function formatDate(dateStr) {
 }
 
 export default function CertificatesListPage({ mode = 'student' }) {
+  const { user } = useAuth();
   const isAdmin = mode === 'admin';
   const [certificates, setCertificates] = useState([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [showSample, setShowSample] = useState(false);
+
+  const sampleCert = {
+    id: 0,
+    user_id: user?.id || 1,
+    certificate_code: 'TP26 06070834963',
+    recipient_name: user?.full_name || 'Mamadjanov Dilshodbek',
+    test_title: 'Tarix — Milliy Sertifikat',
+    category: 'Tarix',
+    score: 52.38,
+    total_points: 65,
+    percentage: 80.58,
+    issued_at: new Date().toISOString()
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -57,11 +74,70 @@ export default function CertificatesListPage({ mode = 'student' }) {
               : 'Muvaffaqiyatli topshirgan testlaringiz uchun berilgan rasmiy sertifikatlar'}
           </p>
         </div>
-        <Link to="/verify" className="btn btn-secondary">
-          <ShieldCheck size={16} />
-          <span>Sertifikatni tekshirish</span>
-        </Link>
+        <div className="header-actions">
+          <button
+            type="button"
+            className={`btn ${showSample ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setShowSample((v) => !v)}
+          >
+            <Eye size={16} />
+            <span>{showSample ? 'Namunani yopish' : 'Namuna ko‘rish'}</span>
+          </button>
+          <Link to="/verify" className="btn btn-secondary">
+            <ShieldCheck size={16} />
+            <span>Sertifikatni tekshirish</span>
+          </Link>
+        </div>
       </div>
+
+      {showSample && (
+        <div className="card" style={{ marginBottom: 22 }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+              flexWrap: 'wrap',
+              marginBottom: 14
+            }}
+          >
+            <div>
+              <strong style={{ fontSize: 16 }}>Yangi sertifikat namunasi (65 balli Milliy tizim)</strong>
+              <p style={{ margin: '2px 0 0', fontSize: 13, color: '#64748b' }}>
+                80.58% → 52.38 ball → Daraja: <strong>C+</strong> (QR kod, oltin medalyon va yangi logo bilan)
+              </p>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => downloadCertificatePng(sampleCert)}
+              >
+                <Download size={14} /> PNG
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => downloadCertificatePdf(sampleCert)}
+              >
+                <FileDown size={14} /> PDF
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setShowSample(false)}
+                aria-label="Yopish"
+              >
+                <X size={18} />
+              </button>
+            </div>
+          </div>
+          <div className="cert-stage">
+            <CertificateCard certificate={sampleCert} />
+          </div>
+        </div>
+      )}
 
       {isAdmin && (
         <div className="toolbar">

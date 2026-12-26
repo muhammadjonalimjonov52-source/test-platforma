@@ -1,13 +1,18 @@
 import QRCode from 'qrcode';
 
+export function computeMilliyScore(percentage) {
+  const pct = Math.max(0, Math.min(100, Number(percentage || 0)));
+  return Number(((pct / 100) * 65).toFixed(2));
+}
+
 export function getCertificateGrade(percentage) {
-  const pct = Number(percentage || 0);
-  if (pct >= 90) return { grade: 'A+', label: "A'lo (eng yuqori)" };
-  if (pct >= 85) return { grade: 'A', label: "A'lo" };
-  if (pct >= 78) return { grade: 'B+', label: 'Yaxshi (yuqori)' };
-  if (pct >= 70) return { grade: 'B', label: 'Yaxshi' };
-  if (pct >= 65) return { grade: 'C+', label: 'Qoniqarli (yuqori)' };
-  return { grade: 'C', label: 'Qoniqarli' };
+  const milliyScore = computeMilliyScore(percentage);
+  if (milliyScore >= 64.35) return { grade: 'A+', label: "A'lo (eng yuqori)", milliyScore };
+  if (milliyScore >= 62.4) return { grade: 'A', label: "A'lo", milliyScore };
+  if (milliyScore >= 60.0) return { grade: 'B+', label: 'Yaxshi (yuqori)', milliyScore };
+  if (milliyScore >= 55.0) return { grade: 'B', label: 'Yaxshi', milliyScore };
+  if (milliyScore >= 50.0) return { grade: 'C+', label: 'Qoniqarli (yuqori)', milliyScore };
+  return { grade: 'C', label: 'Qoniqarli', milliyScore };
 }
 
 export function splitRecipientName(fullName) {
@@ -40,7 +45,6 @@ export function cleanSubjectName(category, testTitle) {
 
   if (!raw) raw = 'Umumta’lim fani';
 
-  // Build concise uppercase subject label for inside the gold DARAJA medallion
   const shortMap = [
     [/ona\s+tili/i, 'ONA TILI'],
     [/tarix/i, 'TARIX'],
@@ -133,14 +137,13 @@ export function buildQrMatrix(text) {
 
 export function getCertificateMeta(cert) {
   const c = cert || {};
-  const { grade, label: gradeLabel } = getCertificateGrade(c.percentage);
+  const pctNum = Math.max(0, Math.min(100, Number(c.percentage || 0)));
+  const { grade, label: gradeLabel, milliyScore } = getCertificateGrade(pctNum);
   const { surname, firstName } = splitRecipientName(c.recipient_name);
   const { subjectName, medallionSubject } = cleanSubjectName(c.category, c.test_title);
   const personalCode = computePersonalCode(c);
   const { issuedDate, expiryDate } = formatCertDates(c.issued_at);
   const verifyUrl = getVerifyUrl(c.certificate_code);
-  const scoreNum = Number(c.score || 0);
-  const pctNum = Number(c.percentage || 0);
 
   return {
     orgTop: 'TEST PLATFORMA HUZURIDAGI',
@@ -159,7 +162,9 @@ export function getCertificateMeta(cert) {
     medallionSubject,
     grade,
     gradeLabel,
-    scoreText: scoreNum.toFixed(2),
+    milliyScore,
+    scoreText: milliyScore.toFixed(2),
+    rawScoreText: `${Number(c.score || 0)} / ${Number(c.total_points || 0)}`,
     percentageText: `${pctNum.toFixed(2)} %`,
     issuedDate,
     expiryDate,

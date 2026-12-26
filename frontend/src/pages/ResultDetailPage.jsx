@@ -9,6 +9,7 @@ import {
   AlertCircle,
   Download,
   ExternalLink,
+  FileDown,
   ShieldAlert,
   Sparkles,
   Loader2,
@@ -18,7 +19,8 @@ import {
 } from 'lucide-react';
 import { api, resolveAssetUrl } from '../api/client.js';
 import { useToast } from '../components/Toast.jsx';
-import { downloadCertificatePng } from '../utils/certificateCanvas.js';
+import { downloadCertificatePng, downloadCertificatePdf } from '../utils/certificateCanvas.js';
+import { getCertificateMeta } from '../utils/certificateMeta.js';
 import {
   AiMessageContent,
   AiSourcesList,
@@ -141,8 +143,15 @@ export default function ResultDetailPage({ inAdmin = false }) {
   const handleDownloadCertificate = async () => {
     const cert = await ensureCertificate();
     if (!cert) return;
-    downloadCertificatePng(cert);
+    await downloadCertificatePng(cert);
     notify('Sertifikat PNG sifatida yuklab olindi!', 'success');
+  };
+
+  const handleDownloadCertificatePdf = async () => {
+    const cert = await ensureCertificate();
+    if (!cert) return;
+    await downloadCertificatePdf(cert);
+    notify('Sertifikat PDF sifatida yuklab olindi!', 'success');
   };
 
   useEffect(() => {
@@ -299,9 +308,17 @@ export default function ResultDetailPage({ inAdmin = false }) {
             <div>
               <strong>Sertifikatingiz tayyor!</strong>
               <p>
-                {attempt.certificate
-                  ? `Sertifikat kodi: ${attempt.certificate.certificate_code} — PNG yoki PDF ko'rinishida yuklab olishingiz mumkin.`
-                  : 'Testdan muvaffaqiyatli o\'tganingiz uchun rasmiy sertifikat olishingiz mumkin.'}
+                {(() => {
+                  const previewMeta = getCertificateMeta({
+                    percentage: attempt.percentage,
+                    score: attempt.score,
+                    total_points: attempt.total_points
+                  });
+                  const gradeSummary = `Milliy ball: ${previewMeta.scoreText} / 65 · Daraja: ${previewMeta.grade}`;
+                  return attempt.certificate
+                    ? `${gradeSummary} · Kod: ${attempt.certificate.certificate_code}`
+                    : `${gradeSummary} — PNG yoki PDF ko‘rinishida yuklab olishingiz mumkin.`;
+                })()}
               </p>
             </div>
           </div>
@@ -314,6 +331,15 @@ export default function ResultDetailPage({ inAdmin = false }) {
             >
               <ExternalLink size={15} />
               <span>Sertifikatni ko'rish</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              disabled={issuingCert}
+              onClick={handleDownloadCertificatePdf}
+            >
+              <FileDown size={15} />
+              <span>PDF yuklab olish</span>
             </button>
             <button
               type="button"
