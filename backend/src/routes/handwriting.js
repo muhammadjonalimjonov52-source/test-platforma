@@ -13,15 +13,23 @@ const docUpload = multer({
   limits: { fileSize: 15 * 1024 * 1024 }
 });
 
-const VALID_STYLES = new Set(['classic', 'student', 'neat', 'modern', 'free']);
+const VALID_STYLES = new Set([
+  'copybook',
+  'calligraphy',
+  'classic',
+  'student',
+  'neat',
+  'modern',
+  'free'
+]);
 const VALID_PAPERS = new Set(['grid', 'lined', 'plain', 'cream']);
 const VALID_INKS = new Set(['blue', 'navy', 'black']);
+const VALID_WORK_TYPES = new Set(['atrabotka', 'mustaqil', 'amaliy', 'esse']);
 
-// Realistic handwritten 2-grid-square notebook page holds ~115-135 words (~18 lines)
-const WORDS_PER_PAGE = 130;
+const WORDS_PER_PAGE = 125;
 
 function cleanStyle(val) {
-  return VALID_STYLES.has(val) ? val : 'classic';
+  return VALID_STYLES.has(val) ? val : 'copybook';
 }
 
 function cleanPaper(val) {
@@ -32,15 +40,29 @@ function cleanInk(val) {
   return VALID_INKS.has(val) ? val : 'blue';
 }
 
+function cleanWorkType(val) {
+  return VALID_WORK_TYPES.has(val) ? val : 'atrabotka';
+}
+
 function clampPageCount(raw) {
   const n = Math.floor(Number(raw || 1));
   if (!Number.isFinite(n)) return 1;
   return Math.max(1, Math.min(30, n));
 }
 
+// Strip Markdown formatting while strictly PRESERVING math tokens (\frac, \sqrt, ^, _, [CIRCLE:n]) and [CHIZMA]...[/CHIZMA]
 function stripMarkdownArtifacts(text) {
-  return String(text || '')
-    .replace(/\r\n/g, '\n')
+  const chizmaStore = [];
+  let safe = String(text || '').replace(/\r\n/g, '\n');
+
+  // Protect [CHIZMA]{...}[/CHIZMA] blocks verbatim
+  safe = safe.replace(/\[CHIZMA\][\s\S]*?\[\/CHIZMA\]/gi, (match) => {
+    const idx = chizmaStore.length;
+    chizmaStore.push(match);
+    return `@@CHIZMA_${idx}@@`;
+  });
+
+  safe = safe
     .replace(/```[\s\S]*?```/g, (m) => m.replace(/```[a-z]*\n?/gi, '').replace(/```/g, ''))
     .replace(/\*\*(.*?)\*\*/g, '$1')
     .replace(/__(.*?)__/g, '$1')
@@ -50,72 +72,106 @@ function stripMarkdownArtifacts(text) {
     .replace(/\*/g, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
+
+  // Restore [CHIZMA] blocks
+  safe = safe.replace(/@@CHIZMA_(\d+)@@/g, (_m, i) => chizmaStore[Number(i)] || '');
+  return safe;
 }
 
-function formatHeaderLines({ subject, topic, studentName, groupName, language }) {
+function formatHeaderLines({ subject, topic, studentName, groupName, language, workType }) {
   const today = new Date().toLocaleDateString('uz-UZ');
   const lines = [];
+  const workLabelUz = {
+    atrabotka: 'Atrabotka (Konspekt)',
+    mustaqil: 'Mustaqil ish',
+    amaliy: 'Amaliy ish',
+    esse: 'Esse.'
+  };
+  const workLabelRu = {
+    atrabotka: 'Конспект',
+    mustaqil: 'Самостоятельная работа',
+    amaliy: 'Практическая работа',
+    esse: 'Эссе.'
+  };
+  const workLabelCyr = {
+    atrabotka: 'Конспект',
+    mustaqil: 'Мустақил иш',
+    amaliy: 'Амалий иш',
+    esse: 'Эссе.'
+  };
+
   if (language === 'ru') {
     if (subject) lines.push(`Предмет: ${subject}`);
     if (studentName) lines.push(`Студент: ${studentName}`);
     if (groupName) lines.push(`Группа: ${groupName}`);
     lines.push(`Дата: ${today}`);
     lines.push('');
-    lines.push(topic ? `Тема: ${topic}` : 'Конспект');
+    lines.push(topic ? `${topic}` : workLabelRu[workType]);
+    if (workType !== 'atrabotka') lines.push(workLabelRu[workType]);
   } else if (language === 'uz_cyrillic') {
     if (subject) lines.push(`Фан: ${subject}`);
     if (studentName) lines.push(`Талаба: ${studentName}`);
     if (groupName) lines.push(`Гуруҳ: ${groupName}`);
     lines.push(`Сана: ${today}`);
     lines.push('');
-    lines.push(topic ? `Мавзу: ${topic}` : 'Конспект');
+    lines.push(topic ? `${topic}` : workLabelCyr[workType]);
+    if (workType !== 'atrabotka') lines.push(workLabelCyr[workType]);
   } else {
     if (subject) lines.push(`Fan: ${subject}`);
     if (studentName) lines.push(`Talaba: ${studentName}`);
     if (groupName) lines.push(`Guruh: ${groupName}`);
     lines.push(`Sana: ${today}`);
     lines.push('');
-    lines.push(topic ? `Mavzu: ${topic}` : 'Konspekt');
+    lines.push(topic ? `${topic}` : workLabelUz[workType]);
+    if (workType !== 'atrabotka') lines.push(workLabelUz[workType]);
   }
   return lines.join('\n');
 }
 
-function buildDefaultOutline(topic, numChapters, language) {
+function buildDefaultOutline(topic, numChapters, language, workType) {
+  if (workType === 'amaliy') {
+    const out = [];
+    for (let i = 0; i < numChapters; i++) {
+      out.push(
+        language === 'ru'
+          ? `Практические задачи — блок ${i + 1}`
+          : language === 'uz_cyrillic'
+            ? `Амалий масалалар — ${i + 1}-бўлим`
+            : `Amaliy misol va masalalar — ${i + 1}-qism`
+      );
+    }
+    return out;
+  }
+
   const uz = [
-    'Kirish va mavzuning dolzarbligi',
-    'Tarixiy rivojlanish va shakllanish bosqichlari',
-    'Asosiy tushunchalar, atamalar va ta’riflar',
-    'Nazariy asoslar va asosiy qonuniyatlar',
-    'Tasnif, tuzilish va asosiy turlar',
-    'Asosiy yondashuvlar va olimlar qarashlari',
-    'Formulalar, usullar va tahlil mexanizmlari',
-    'Amaliy misollar va masalalar tahlili',
-    'Zamonaviy hayot va texnologiyalarda qo‘llanilishi',
-    'Dolzarb muammolar, bahslar va yechimlar'
+    'Kirish',
+    'Tarixiy sharoit va rivojlanish bosqichlari',
+    'Asosiy tushunchalar va nazariy asoslar',
+    'Asosiy yo‘nalishlar va tasnif',
+    'Tadqiqotlar, olimlar va yondashuvlar',
+    'Amaliy ahamiyat va hayotiy misollar',
+    'Zamonaviy holat va qo‘llanilishi',
+    'Muammolar va yechimlar'
   ];
   const cyr = [
-    'Кириш ва мавзунинг долзарблиги',
-    'Тарихий ривожланиш ва шаклланиш босқичлари',
-    'Асосий тушунчалар, атамалар ва таърифлар',
-    'Назарий асослар ва асосий қонуниятлар',
-    'Тасниф, тузилиш ва асосий турлар',
-    'Асосий ёндашувлар ва олимлар қарашлари',
-    'Формулалар, усуллар ва таҳлил механизмлари',
-    'Амалий мисоллар ва масалалар таҳлили',
-    'Замонавий ҳаёт ва технологияларда қўлланилиши',
-    'Долзарб муаммолар, баҳслар ва ечимлар'
+    'Кириш',
+    'Тарихий шароит ва ривожланиш босқичлари',
+    'Асосий тушунчалар ва назарий асослар',
+    'Асосий йўналишлар ва тасниф',
+    'Тадқиқотлар, олимлар ва ёндашувлар',
+    'Амалий аҳамият ва ҳаётий мисоллар',
+    'Замонавий ҳолат ва қўлланилиши',
+    'Муаммолар ва ечимлар'
   ];
   const ru = [
-    'Введение и актуальность темы',
-    'Историческое развитие и этапы становления',
-    'Основные понятия, термины и определения',
-    'Теоретические основы и закономерности',
-    'Классификация, структура и виды',
-    'Основные подходы и взгляды исследователей',
-    'Методы, формулы и механизмы анализа',
-    'Практические примеры и разбор задач',
-    'Применение в современной науке и практике',
-    'Актуальные проблемы и пути решения'
+    'Введение',
+    'Исторические предпосылки и этапы развития',
+    'Основные понятия и теоретические основы',
+    'Основные направления и классификация',
+    'Исследования и подходы учёных',
+    'Практическое значение и примеры',
+    'Современное состояние и применение',
+    'Проблемы и пути решения'
   ];
   const list = language === 'ru' ? ru : language === 'uz_cyrillic' ? cyr : uz;
   const out = [];
@@ -124,19 +180,42 @@ function buildDefaultOutline(topic, numChapters, language) {
   }
   if (numChapters >= 2) {
     out[numChapters - 1] =
-      language === 'ru'
-        ? 'Заключение, выводы и контрольные вопросы'
-        : language === 'uz_cyrillic'
-          ? 'Хулоса ва назорат саволлари'
-          : 'Xulosa va takrorlash uchun nazorat savollari';
+      language === 'ru' ? 'Заключение' : language === 'uz_cyrillic' ? 'Хулоса' : 'Xulosa';
   }
   return out;
 }
 
-function buildFallbackKonspekt({ subject, topic, pageCount, studentName, groupName, language, sources }) {
-  const header = formatHeaderLines({ subject, topic, studentName, groupName, language });
-  const numSections = Math.max(1, Math.min(pageCount, Math.ceil(pageCount * 1.0)));
-  const outline = buildDefaultOutline(topic, numSections, language);
+function buildFallbackContent(opts, sources) {
+  const header = formatHeaderLines(opts);
+  if (opts.workType === 'amaliy') {
+    const sampleDiagram = opts.includeDiagrams
+      ? `\n\n[CHIZMA]{"type":"graph","title":"Misol grafigi","fn":"x^2 - 2*x - 3","xMin":-3,"xMax":5,"yMin":-5,"yMax":6,"points":[{"x":1,"y":-4,"label":"A(1;-4)"}]}[/CHIZMA]`
+      : '';
+    return [
+      header,
+      '',
+      `Maqsad: «${opts.topic}» mavzusi bo‘yicha asosiy formulalarni qo‘llab misol va masalalarni yechish.`,
+      '',
+      `[CIRCLE:1] Masala: Kvadrat tenglamani yeching: x^2 - 5x + 6 = 0`,
+      `Yechish: D = b^2 - 4ac = (-5)^2 - 4·1·6 = 25 - 24 = 1`,
+      `x_1 = \\frac{5 - \\sqrt{1}}{2} = \\frac{4}{2} = 2`,
+      `x_2 = \\frac{5 + \\sqrt{1}}{2} = \\frac{6}{2} = 3`,
+      `Javob: x_1 = 2, x_2 = 3.`,
+      '',
+      `[CIRCLE:2] Masala: Kombinatorika ifodasini hisoblang.`,
+      `\\frac{C_5^2}{C_5^3} = \\frac{10}{10} = 1`,
+      `P(A) = \\frac{m}{n} = \\frac{28}{35} = \\frac{4}{5}`,
+      `Javob: \\frac{4}{5}.`,
+      sampleDiagram
+    ].join('\n');
+  }
+
+  const numSections = Math.max(1, Math.min(opts.pageCount, Math.ceil(opts.pageCount)));
+  const outline = buildDefaultOutline(opts.topic, numSections, opts.language, opts.workType);
+  const rejaBlock =
+    opts.workType === 'mustaqil'
+      ? ['Reja:', ...outline.map((t, i) => `${i + 1}. ${t}`), ''].join('\n')
+      : '';
 
   const sourceHint =
     Array.isArray(sources) && sources.length > 0
@@ -145,50 +224,19 @@ function buildFallbackKonspekt({ subject, topic, pageCount, studentName, groupNa
 
   const sections = outline.map((secTitle, idx) => {
     const num = idx + 1;
-    if (language === 'ru') {
-      return [
-        `${num}. ${secTitle}`,
-        `В рамках темы «${topic}»${subject ? ` по предмету «${subject}»` : ''} раздел «${secTitle}» раскрывает ключевые теоретические положения и взаимосвязи изучаемого материала.`,
-        `— Определение главных признаков и свойств объекта исследования.`,
-        `— Последовательный анализ причин, следствий и практических примеров.`,
-        `— Сопоставление понятий и закрепление выводов для успешного выполнения отработки.`,
-        num === 1 && sourceHint ? sourceHint : ''
-      ]
-        .filter(Boolean)
-        .join('\n');
-    }
-    if (language === 'uz_cyrillic') {
-      return [
-        `${num}. ${secTitle}`,
-        `«${topic}» мавзуси доирасида${subject ? ` ${subject} фанидан` : ''} «${secTitle}» бўлими назарий асослар, муҳим қонуниятлар ва амалий хулосаларни ёритади.`,
-        `— Ўрганилаётган тушунчанинг моҳияти ва асосий хусусиятлари.`,
-        `— Қоидаларни мисоллар ва машқлар орқали мустаҳкамлаш.`,
-        `— Дарс мавзуси бўйича қисқа таҳлил ва хулосалар.`,
-        num === 1 && sourceHint ? sourceHint : ''
-      ]
-        .filter(Boolean)
-        .join('\n');
-    }
     return [
       `${num}. ${secTitle}`,
-      `«${topic}» mavzusi doirasida${subject ? ` ${subject} fanidan` : ''} «${secTitle}» bo‘limi asosiy nazariy tushunchalar, ularning o‘zaro bog‘liqligi hamda amaliy ahamiyatini tizimli ravishda yoritib beradi.`,
-      `— O‘rganilayotgan masala va jarayonlarning mohiyati, muhim belgilari hamda asosiy qonuniyatlari aniqlanadi.`,
-      `— Nazariy qoidalar hayotiy va o‘quv misollar yordamida bosqichma-bosqich tahlil qilinib, daftarga qisqa va tushunarli tarzda qayd etiladi.`,
-      `— Ushbu bo‘lim bo‘yicha asosiy atama va xulosalarni eslab qolish atrabotkani muvaffaqiyatli topshirishga xizmat qiladi.`,
+      `«${opts.topic}» mavzusi doirasida${opts.subject ? ` ${opts.subject} fanidan` : ''} «${secTitle}» bo‘limi nazariy tushunchalar, asosiy qonuniyatlar va amaliy ahamiyatni tizimli ravishda yoritadi.`,
+      `— Asosiy atama va xususiyatlarning mazmuni tushuntiriladi.`,
+      `— Nazariy bilimlar misollar bilan mustahkamlanadi.`,
       num === 1 && sourceHint ? sourceHint : ''
     ]
       .filter(Boolean)
       .join('\n');
   });
 
-  const closing =
-    language === 'ru'
-      ? `Вывод: изучение темы «${topic}» формирует целостное представление о разделе и служит прочной базой для дальнейшего освоения курса.`
-      : language === 'uz_cyrillic'
-        ? `Хулоса: «${topic}» мавзусини пухта ўзлаштириш кейинги мавзуларни тушуниш учун мустаҳкам асос бўлиб хизмат қилади.`
-        : `Xulosa: «${topic}» mavzusini to‘liq o‘zlashtirish va konspektda keltirilgan qoidalarni amaliyotda qo‘llash keyingi mavzular uchun mustahkam asos yaratadi.`;
-
-  return [header, '', ...sections, '', closing].join('\n\n');
+  const closing = `Xulosa: «${opts.topic}» mavzusini puxta o‘zlashtirish keyingi bo‘limlar uchun mustahkam poydevor yaratadi.`;
+  return [header, '', rejaBlock, ...sections, '', closing].filter(Boolean).join('\n\n');
 }
 
 async function callGeminiPlain(cfg, prompt, maxOutputTokens, temperature = 0.45) {
@@ -216,7 +264,6 @@ async function callGeminiPlain(cfg, prompt, maxOutputTokens, temperature = 0.45)
         maxOutputTokens
       }
     };
-
     const attempts = isFlash3
       ? [
           {
@@ -242,25 +289,18 @@ async function callGeminiPlain(cfg, prompt, maxOutputTokens, temperature = 0.45)
           signal: AbortSignal.timeout(35000)
         });
         if (!res.ok) {
-          if (res.status === 400 && payload.generationConfig?.thinkingConfig) {
-            continue;
-          }
-          if (res.status === 404 || res.status === 429 || res.status === 503) {
-            break;
-          }
+          if (res.status === 400 && payload.generationConfig?.thinkingConfig) continue;
+          if (res.status === 404 || res.status === 429 || res.status === 503) break;
           return null;
         }
         const data = await res.json();
         const parts = data?.candidates?.[0]?.content?.parts || [];
-        // Strictly ignore internal thinking parts
         const text = parts
           .filter((p) => !p.thought && typeof p.text === 'string')
           .map((p) => p.text)
           .join('')
           .trim();
-        if (text) {
-          return { text, model };
-        }
+        if (text) return { text, model };
       } catch {
         continue;
       }
@@ -279,17 +319,76 @@ function formatSourcesForPrompt(sources) {
   if (!Array.isArray(sources) || sources.length === 0) return '';
   return [
     '',
-    'Internetdan olingan ishonchli manbalar (mazmunini konspektga tabiiy singdiring):',
+    'Internetdan olingan ishonchli manbalar:',
     ...sources.map((s, idx) => `${idx + 1}. ${s.title}: ${s.snippet.slice(0, 420)}`)
   ].join('\n');
 }
 
-async function generateOutlineWithGemini(cfg, { subject, topic, numChapters, language, sources }) {
+function getMathAndDiagramInstructions(includeDiagrams, workType) {
+  const lines = [
+    '',
+    `MATEMATIK FORMULALAR FORMATI (daftar chizuvchimiz buni HAQIQIY qo'lda yozilgan ko'rinishda chizadi):`,
+    `- Kasrlar uchun: \\frac{surat}{maxraj}  (masalan: \\frac{28}{35} = \\frac{4}{5} yoki \\frac{C_5^2}{C_5^3})`,
+    `- Ildiz uchun: \\sqrt{ifoda}  (masalan: \\sqrt{b^2 - 4ac})`,
+    `- Daraja uchun: x^2, x^3, (a+b)^2, C_5^2  |  Indeks uchun: x_1, x_2, P_1, a_n`,
+    `- Masalalar raqamini aylana ichida chizish uchun: [CIRCLE:1], [CIRCLE:2], [CIRCLE:3] ...`
+  ];
+  if (includeDiagrams || workType === 'amaliy') {
+    lines.push(
+      '',
+      `QO'LDA CHIZILGAN CHIZMA BLOKLARI (1 qatorli valid JSON!):`,
+      `Kerakli joyga quyidagi turlardan mosini qo'shing (har bir [CHIZMA]...[/CHIZMA] alohida qatorda bo'lsin):`,
+      `- Grafik: [CHIZMA]{"type":"graph","title":"Parabola","fn":"x^2 - 2*x - 3","xMin":-3,"xMax":5,"yMin":-5,"yMax":6,"points":[{"x":1,"y":-4,"label":"A(1;-4)"}]}[/CHIZMA]`,
+      `- Uchburchak: [CHIZMA]{"type":"triangle","title":"Uchburchak ABC","variant":"right","vertices":["A","B","C"],"sides":["a=6","c=10","b=8"],"rightAngle":true}[/CHIZMA]`,
+      `- Aylana: [CHIZMA]{"type":"circle","title":"Aylana","center":"O","radiusLabel":"R=5","chordLabel":"AB"}[/CHIZMA]`,
+      `- To'rtburchak: [CHIZMA]{"type":"quad","title":"Parallelogramm","shape":"parallelogram","vertices":["A","B","C","D"],"sides":["a=8","b=5"],"heightLabel":"h"}[/CHIZMA]`,
+      `- Hajmli jism: [CHIZMA]{"type":"solid","title":"Silindr","shape":"cylinder","labels":{"r":"R","h":"h"}}[/CHIZMA]`,
+      `- Venn diagrammasi: [CHIZMA]{"type":"venn","title":"To'plamlar","sets":["A","B"],"middleText":"A∩B"}[/CHIZMA]`,
+      `- Son o'qi: [CHIZMA]{"type":"numberline","title":"Oraliq","points":[{"value":-2,"label":"-2","filled":true},{"value":3,"label":"3","filled":false}],"shade":[-2,3]}[/CHIZMA]`,
+      `- Sxema (gumanitar/tabiiy fanlar): [CHIZMA]{"type":"scheme","title":"Jarayon sxemasi","nodes":["Sabab","Jarayon","Natija"]}[/CHIZMA]`
+    );
+  }
+  return lines.join('\n');
+}
+
+function getWorkTypeRolePrompt(workType) {
+  if (workType === 'mustaqil') {
+    return [
+      `ISH TURI: MUSTAQIL ISH (talaba daftariga yozib topshiradigan to'liq mustaqil ish).`,
+      `- Boshida albatta «Reja:» deb yozing va raqamlangan reja bandlarini keltiring (1. Kirish, 2..., oxirgisi Xulosa).`,
+      `- So'ngra rejadagi HAR BIR bandni ketma-ket to'liq ochib bering.`,
+      `- Oxirida «Xulosa» va 3–4 ta «Foydalanilgan adabiyotlar:» qatorini yozing.`
+    ].join('\n');
+  }
+  if (workType === 'amaliy') {
+    return [
+      `ISH TURI: AMALIY ISH (misol va masalalarni qadamma-qadam yechish).`,
+      `- Boshida «Maqsad:» va qisqa «Asosiy formulalar:» qismini bering.`,
+      `- Keyin [CIRCLE:1], [CIRCLE:2], [CIRCLE:3] ... tarzida haqiqiy ishlangan misol/masalalarni yozing.`,
+      `- Har bir masalada: sharti, formulasi, bosqichma-bosqich yechimi (\\frac, ^, _, \\sqrt ishlatib) va «Javob:» bo'lsin.`,
+      `- Matematika/fizika/geometriya/biologiya/kimyo fanlarida albatta 1–3 ta aniq [CHIZMA]{...}[/CHIZMA] qo'shing!`
+    ].join('\n');
+  }
+  if (workType === 'esse') {
+    return [
+      `ISH TURI: ESSE (ravon, mantiqli akademik insho).`,
+      `- Ro'yxatlar va bo'sh punktlarsiz, chiroyli bog'langan xatboshilar (kirish, asosiy fikrlar va dalillar, xulosa) shaklida yozing.`
+    ].join('\n');
+  }
+  return [
+    `ISH TURI: ATRABOTKA (dars konspekti).`,
+    `- Sarlavha, asosiy ta'riflar, raqamlangan qoidalar, zarur formulalar, misollar va oxirida qisqa «Xulosa:» bo'lsin.`
+  ].join('\n');
+}
+
+async function generateOutlineWithGemini(cfg, { subject, topic, numChapters, language, sources, workType }) {
   const prompt = [
-    `Oliy ta'lim (OTM) talabasi uchun "${topic}" (Fan: ${subject || 'Umumiy'}) mavzusida konspekt rejasini tuzing.`,
+    `OTM talabasi uchun "${topic}" (Fan: ${subject || 'Umumiy'}) mavzusida ${
+      workType === 'mustaqil' ? 'Mustaqil ish rejasi' : 'konspekt rejasi'
+    }ni tuzing.`,
     `Til: ${getLangLabel(language)}.`,
-    `Aniq ${numChapters} ta bir-birini takrorlamaydigan bo'lim sarlavhasini yozing.`,
-    `Har bir qatorga bitta sarlavha, raqamsiz va Markdown belgilarisiz. Faqat ${numChapters} ta qator qaytaring.`,
+    `Aniq ${numChapters} ta bir-birini takrorlamaydigan band sarlavhasini yozing.`,
+    `Har qatorga bitta sarlavha, raqamsiz va Markdown belgilarisiz.`,
     formatSourcesForPrompt(sources)
   ]
     .filter(Boolean)
@@ -300,12 +399,12 @@ async function generateOutlineWithGemini(cfg, { subject, topic, numChapters, lan
   const lines = stripMarkdownArtifacts(res.text)
     .split('\n')
     .map((l) => l.replace(/^\d+[.)]\s*/, '').replace(/^—\s*/, '').trim())
-    .filter((l) => l.length >= 4 && l.length <= 120);
+    .filter((l) => l.length >= 3 && l.length <= 120);
   if (lines.length < Math.min(2, numChapters)) return null;
   return lines.slice(0, numChapters);
 }
 
-async function generateKonspektWithGemini(db, opts, sources) {
+async function generateWithGemini(db, opts, sources) {
   const cfg = getAiConfig(db);
   if (cfg.effectiveProvider !== 'gemini' || !cfg.apiKey) {
     return null;
@@ -315,21 +414,19 @@ async function generateKonspektWithGemini(db, opts, sources) {
   const targetTotalWords = Math.round(opts.pageCount * WORDS_PER_PAGE);
   const langLabel = getLangLabel(opts.language);
   const sourcesBlock = formatSourcesForPrompt(sources);
+  const roleBlock = getWorkTypeRolePrompt(opts.workType);
+  const mathDiagramBlock = getMathAndDiagramInstructions(opts.includeDiagrams, opts.workType);
 
-  // Short konspekt (1-3 pages): single high-quality call
   if (opts.pageCount <= 3) {
     const prompt = [
-      `Siz OTM talabasiga darsdan qolgan mavzusi bo'yicha daftarga qo'l yozmada ko'chirish / atrabotka yopish uchun tayyor KONSPEKT yozib beruvchi professional o'qituvchisiz.`,
+      `Siz OTM talabasi uchun qo'l yozmada daftarga ko'chirishga tayyor o'quv ishini yozuvchi o'qituvchisiz.`,
+      roleBlock,
       `Til: ${langLabel}.`,
-      `Maqsadli hajm: taxminan ${targetTotalWords} so'z (kamida ${Math.round(targetTotalWords * 0.85)} so'z, ${opts.pageCount} ta katakli daftar betiga to'la tushadigan qilib).`,
-      '',
-      `QAT'IY FORMAT:`,
-      `- Hech qanday Markdown belgisi bo'lmasin (**, ##, *, __, backtick, |---| ishlatmang!).`,
-      `- Faqat oddiy toza matn, raqamlangan bo'limlar (1., 2., 3.), — belgilari, Unicode formulalar (≤, ≥, ², ³, √, →, ≠).`,
-      `- Sarlavha/Talaba/Guruh/Sana qatorlarini qayta yozmang (ular avtomatik tepaga qo'yiladi).`,
-      `- Mavzuni chuqur, aniq faktlar, olimlar/sanalar/ta'riflar va 1–2 amaliy misol bilan yozing.`,
-      `- Oxirida «Xulosa:» bilan yakunlang.`,
-      opts.extraInstructions ? `Qo'shimcha ko'rsatma: ${opts.extraInstructions}` : '',
+      `Hajm: taxminan ${targetTotalWords} so'z (${opts.pageCount} ta katakli daftar betiga to'la tushadigan).`,
+      `Hech qanday Markdown belgisi ishlatmang (**, ##, *, __, backtick bo'lmasin).`,
+      `Eng tepasidagi Fan/Talaba/Guruh/Sana qatorlarini qayta yozmang (avtomatik qo'yiladi).`,
+      mathDiagramBlock,
+      opts.extraInstructions ? `\nQo'shimcha ko'rsatma: ${opts.extraInstructions}` : '',
       sourcesBlock,
       '',
       `Fan: ${opts.subject || 'Umumiy fan'}`,
@@ -338,21 +435,24 @@ async function generateKonspektWithGemini(db, opts, sources) {
       .filter(Boolean)
       .join('\n');
 
-    const res = await callGeminiPlain(cfg, prompt, Math.min(2800, opts.pageCount * 850 + 400), 0.45);
+    const res = await callGeminiPlain(cfg, prompt, Math.min(3200, opts.pageCount * 950 + 450), 0.45);
     if (!res) return null;
     const cleaned = stripMarkdownArtifacts(res.text);
     if (cleaned.length < 80) return null;
     return { text: `${header}\n\n${cleaned}`, model: res.model };
   }
 
-  // Long konspekt (4-30 pages): structured multi-chapter generation in batches of 2
+  // Multi-chapter generation for 4-30 pages
   const numChapters = Math.min(10, Math.max(2, Math.ceil(opts.pageCount / 3)));
   const wordsPerChapter = Math.round(targetTotalWords / numChapters);
-  const aiOutline = await generateOutlineWithGemini(cfg, { ...opts, numChapters, sources });
+  const aiOutline =
+    opts.workType === 'amaliy'
+      ? null
+      : await generateOutlineWithGemini(cfg, { ...opts, numChapters, sources });
   const outline =
     aiOutline && aiOutline.length === numChapters
       ? aiOutline
-      : buildDefaultOutline(opts.topic, numChapters, opts.language);
+      : buildDefaultOutline(opts.topic, numChapters, opts.language, opts.workType);
 
   const chapterTexts = new Array(numChapters).fill('');
   let usedModel = '';
@@ -360,30 +460,43 @@ async function generateKonspektWithGemini(db, opts, sources) {
   const runChapter = async (idx) => {
     const chTitle = outline[idx];
     const isLast = idx === numChapters - 1;
+    const isFirst = idx === 0;
+    const startProb = idx * 3 + 1;
+
+    const taskInstruction =
+      opts.workType === 'amaliy'
+        ? `Ushbu qismda [CIRCLE:${startProb}], [CIRCLE:${startProb + 1}], [CIRCLE:${startProb + 2}] raqamli 3 ta yangi, qadamma-qadam yechilgan misol/masala yozing (\\frac, ^, _, \\sqrt ishlating)${
+            isFirst && opts.includeDiagrams ? ' va 1–2 ta [CHIZMA]{...}[/CHIZMA] qo‘shing' : ''
+          }.`
+        : `Bo'limni «${idx + 1}. ${chTitle}» sarlavhasi bilan boshlang va boshqa bo'limlardagi fikrlarni takrorlamang.${
+            isFirst && opts.includeDiagrams ? ' Zarur bo‘lsa 1 ta [CHIZMA]{...}[/CHIZMA] qo‘shing.' : ''
+          }${
+            isLast && opts.workType === 'mustaqil'
+              ? ' Oxirida «Foydalanilgan adabiyotlar:» bo‘limida 3–4 ta manba yozing.'
+              : ''
+          }`;
+
     const prompt = [
-      `Siz OTM talabasi uchun katta (${opts.pageCount} betlik) atrabotka konspektining ${idx + 1}-bo'limini yozmoqdasiz.`,
-      `Fan: ${opts.subject || 'Umumiy fan'}. Umumiy mavzu: ${opts.topic}.`,
-      `USHBU BO'LIM SARLAVHASI: ${idx + 1}. ${chTitle}`,
+      roleBlock,
+      `Katta (${opts.pageCount} betlik) ishning ${idx + 1}-qismi. Fan: ${opts.subject || 'Umumiy'}. Mavzu: ${opts.topic}.`,
       `Til: ${langLabel}.`,
-      `Hajm: taxminan ${wordsPerChapter} so'z (kamida ${Math.round(wordsPerChapter * 0.85)} so'z — batafsil, ilmiy, lekin tushunarli tilda yozing).`,
-      `Reja konteksti: ${outline.map((t, i) => `${i + 1}) ${t}`).join('; ')}.`,
-      `Boshqa bo'limlardagi fikrlarni takrorlamang! Faqat shu ${idx + 1}-bo'limga oid faktlar, tushunchalar, misollar va tahlilni yozing.`,
-      isLast ? `Bo'lim oxirida umumiy «Xulosa:» va 3–5 ta nazorat savolini yozing.` : '',
+      `Hajm: taxminan ${wordsPerChapter} so'z.`,
+      taskInstruction,
+      mathDiagramBlock,
       opts.extraInstructions ? `Qo'shimcha talab: ${opts.extraInstructions}` : '',
       sourcesBlock,
-      '',
-      `QAT'IY FORMAT: Hech qanday Markdown belgisi (**, ##, *, __, backtick) ishlatmang! Bo'limni «${idx + 1}. ${chTitle}» qatori bilan boshlang.`
+      `Hech qanday Markdown belgisi (**, ##, *, __, backtick) ishlatmang!`
     ]
       .filter(Boolean)
       .join('\n');
 
-    const maxTok = Math.min(2600, Math.round(wordsPerChapter * 3.2) + 300);
+    const maxTok = Math.min(2800, Math.round(wordsPerChapter * 3.4) + 350);
     const res = await callGeminiPlain(cfg, prompt, maxTok, 0.45);
     if (res) {
       usedModel = res.model;
       chapterTexts[idx] = stripMarkdownArtifacts(res.text);
     } else {
-      chapterTexts[idx] = `${idx + 1}. ${chTitle}\nUshbu bo‘limda «${opts.topic}» mavzusining muhim nazariy va amaliy jihatlari yoritiladi.`;
+      chapterTexts[idx] = `${idx + 1}. ${chTitle}\nUshbu bo‘lim «${opts.topic}» mavzusining muhim jihatlarini yoritadi.`;
     }
   };
 
@@ -394,36 +507,38 @@ async function generateKonspektWithGemini(db, opts, sources) {
   }
 
   if (!usedModel) return null;
+
+  const rejaHeader =
+    opts.workType === 'mustaqil'
+      ? `Reja:\n${outline.map((t, i) => `${i + 1}. ${t}`).join('\n')}\n\n`
+      : '';
   const fullBody = chapterTexts.filter(Boolean).join('\n\n');
-  return { text: `${header}\n\n${fullBody}`, model: usedModel };
+  return { text: `${header}\n\n${rejaHeader}${fullBody}`, model: usedModel };
 }
 
-async function adaptDocumentWithGemini(db, { sourceText, subject, topic, pageCount, studentName, groupName, language }) {
+async function adaptDocumentWithGemini(db, opts) {
   const cfg = getAiConfig(db);
-  if (cfg.effectiveProvider !== 'gemini' || !cfg.apiKey) {
-    return null;
-  }
-  const header = formatHeaderLines({ subject, topic, studentName, groupName, language });
-  const targetWords = Math.round(pageCount * WORDS_PER_PAGE);
-  const clippedSource = String(sourceText || '').slice(0, 26000);
+  if (cfg.effectiveProvider !== 'gemini' || !cfg.apiKey) return null;
+  const header = formatHeaderLines(opts);
+  const targetWords = Math.round(opts.pageCount * WORDS_PER_PAGE);
+  const clippedSource = String(opts.sourceText || '').slice(0, 26000);
 
   const prompt = [
-    `Quyida talaba yuklagan hujjat (PDF/Word) matni berilgan. Shu hujjat asosida daftarga qo'l yozmada ko'chirish uchun toza, tartibli KONSPEKT tayyorlang.`,
-    `Til: ${getLangLabel(language)}.`,
-    `Hajm: taxminan ${targetWords} so'z (${pageCount} ta daftar betiga mos).`,
-    `QAT'IY TALAB: Faqat yuklangan hujjatdagi ma'lumotlarga tayaning. Hech qanday Markdown belgilarisiz (**, ##, *, __, backtick) yozing. Raqamlangan bo'limlar, — belgili ro'yxatlar va qisqa xulosa qo'shing.`,
-    '',
+    `Quyida yuklangan hujjat (PDF/Word) matni berilgan. Shu hujjat asosida qo'l yozma daftarga tayyor ish tuzing.`,
+    getWorkTypeRolePrompt(opts.workType),
+    `Til: ${getLangLabel(opts.language)}.`,
+    `Hajm: taxminan ${targetWords} so'z (${opts.pageCount} bet).`,
+    getMathAndDiagramInstructions(opts.includeDiagrams, opts.workType),
+    `Hech qanday Markdown belgisisiz (**, ##, *, __, backtick) yozing.`,
     `--- HUJJAT MATNI ---`,
     clippedSource
   ].join('\n');
 
-  const maxTok = Math.min(4096, Math.round(targetWords * 3.0) + 400);
-  const res = await callGeminiPlain(cfg, prompt, maxTok, 0.3);
+  const res = await callGeminiPlain(cfg, prompt, Math.min(4096, Math.round(targetWords * 3.0) + 450), 0.3);
   if (!res) return null;
   return { text: `${header}\n\n${stripMarkdownArtifacts(res.text)}`, model: res.model };
 }
 
-// List current user's saved handwriting notes
 router.get('/notes', (req, res) => {
   const db = getDb();
   const rows = db
@@ -438,11 +553,13 @@ router.get('/notes', (req, res) => {
   return res.json({ notes: rows });
 });
 
-// Generate a new university atrabotka konspekt (1-30 pages + online web research + Gemini AI)
 router.post('/generate', async (req, res) => {
   const subject = String(req.body.subject || '').trim().slice(0, 120);
   const topic = String(req.body.topic || '').trim().slice(0, 260);
   const pageCount = clampPageCount(req.body.page_count);
+  const workType = cleanWorkType(req.body.work_type);
+  const includeDiagrams =
+    req.body.include_diagrams !== undefined ? Boolean(req.body.include_diagrams) : workType === 'amaliy';
   const studentName = String(req.body.student_name || '').trim().slice(0, 120);
   const groupName = String(req.body.group_name || '').trim().slice(0, 80);
   const extraInstructions = String(req.body.extra_instructions || '').trim().slice(0, 400);
@@ -456,7 +573,7 @@ router.post('/generate', async (req, res) => {
   if (!topic || topic.length < 3) {
     return res
       .status(400)
-      .json({ error: "Qoldirilgan dars mavzusini kiriting (kamida 3 ta belgi)" });
+      .json({ error: "Mavzuni kiriting (kamida 3 ta belgi)" });
   }
 
   let sources = [];
@@ -469,32 +586,21 @@ router.post('/generate', async (req, res) => {
     }
   }
 
-  const db = getDb();
-  const aiResult = await generateKonspektWithGemini(
-    db,
-    {
-      subject,
-      topic,
-      pageCount,
-      studentName,
-      groupName,
-      extraInstructions,
-      language
-    },
-    sources
-  );
+  const opts = {
+    subject,
+    topic,
+    pageCount,
+    workType,
+    includeDiagrams,
+    studentName,
+    groupName,
+    extraInstructions,
+    language
+  };
 
-  const content = aiResult
-    ? aiResult.text
-    : buildFallbackKonspekt({
-        subject,
-        topic,
-        pageCount,
-        studentName,
-        groupName,
-        language,
-        sources
-      });
+  const db = getDb();
+  const aiResult = await generateWithGemini(db, opts, sources);
+  const content = aiResult ? aiResult.text : buildFallbackContent(opts, sources);
 
   const info = db
     .prepare(
@@ -511,18 +617,19 @@ router.post('/generate', async (req, res) => {
     note,
     provider_used: aiResult ? aiResult.model : 'template',
     sources,
-    target_pages: pageCount
+    target_pages: pageCount,
+    work_type: workType
   });
 });
 
-// Import PDF / DOCX / DOC / TXT and convert into handwritten notebook note
 router.post('/import-file', docUpload.single('file'), async (req, res) => {
   try {
     if (!req.file || !req.file.buffer) {
       return res.status(400).json({ error: 'PDF, DOCX, DOC yoki TXT fayl tanlanmagan' });
     }
-
     const mode = req.body.mode === 'ai_adapt' ? 'ai_adapt' : 'exact';
+    const workType = cleanWorkType(req.body.work_type);
+    const includeDiagrams = req.body.include_diagrams === '1' || req.body.include_diagrams === true || workType === 'amaliy';
     const pageCount = clampPageCount(req.body.page_count || 5);
     const subject = String(req.body.subject || '').trim().slice(0, 120);
     const studentName = String(req.body.student_name || '').trim().slice(0, 120);
@@ -552,20 +659,22 @@ router.post('/import-file', docUpload.single('file'), async (req, res) => {
         pageCount,
         studentName,
         groupName,
-        language
+        language,
+        workType,
+        includeDiagrams
       });
       if (adapted) {
         finalContent = adapted.text;
         providerUsed = adapted.model;
       } else {
-        const header = formatHeaderLines({ subject, topic, studentName, groupName, language });
+        const header = formatHeaderLines({ subject, topic, studentName, groupName, language, workType });
         finalContent = `${header}\n\n${stripMarkdownArtifacts(extracted.text).slice(0, 18000)}`;
         providerUsed = 'file_exact';
       }
     } else {
       const cleaned = stripMarkdownArtifacts(extracted.text).slice(0, 35000);
       if (subject || studentName || groupName) {
-        const header = formatHeaderLines({ subject, topic, studentName, groupName, language });
+        const header = formatHeaderLines({ subject, topic, studentName, groupName, language, workType });
         finalContent = `${header}\n\n${cleaned}`;
       } else {
         finalContent = cleaned;
@@ -597,7 +706,6 @@ router.post('/import-file', docUpload.single('file'), async (req, res) => {
   }
 });
 
-// Save a manually edited note
 router.post('/notes', (req, res) => {
   const subject = String(req.body.subject || '').trim().slice(0, 120);
   const topic = String(req.body.topic || "Qo'l yozma konspekt").trim().slice(0, 260);
@@ -625,7 +733,6 @@ router.post('/notes', (req, res) => {
   return res.status(201).json({ note });
 });
 
-// Delete a saved note
 router.delete('/notes/:id', (req, res) => {
   const id = Number(req.params.id);
   const db = getDb();

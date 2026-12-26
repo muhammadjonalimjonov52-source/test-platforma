@@ -10,12 +10,12 @@ import {
   FileText,
   History,
   CheckCircle2,
-  RotateCcw,
   Upload,
   Globe,
   ExternalLink,
   BookOpen,
-  Layers
+  Layers,
+  Sigma
 } from 'lucide-react';
 import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -25,12 +25,41 @@ import {
   FONT_SCALES,
   PAPER_TYPES,
   INK_COLORS,
+  SAMPLE_PRESETS,
   DEFAULT_SAMPLE_TEXT,
   renderHandwrittenPages
 } from '../utils/handwritingRenderer.js';
 import { exportPagesToPdf } from '../utils/pdfExporter.js';
 
 const PAGE_QUICK_PICKS = [1, 3, 5, 10, 15, 20];
+
+const WORK_TYPES = [
+  { id: 'atrabotka', label: 'Atrabotka', desc: 'Dars konspekti' },
+  { id: 'mustaqil', label: 'Mustaqil ish', desc: 'Reja + boblar + xulosa' },
+  { id: 'amaliy', label: 'Amaliy ish', desc: 'Misol, formula & chizma' },
+  { id: 'esse', label: 'Esse', desc: 'Ravon akademik insho' }
+];
+
+const QUICK_INSERTS = [
+  { label: '+ Kasr', snippet: ' \\frac{a}{b} ' },
+  { label: '+ Ildiz', snippet: ' \\sqrt{x^2 + 1} ' },
+  { label: '+ Doira raqam', snippet: '\n[CIRCLE:1] ' },
+  {
+    label: '+ Grafik',
+    snippet:
+      '\n[CHIZMA]{"type":"graph","title":"y = x^2 - 2x - 3","fn":"x^2 - 2*x - 3","xMin":-3,"xMax":5,"yMin":-5,"yMax":6,"points":[{"x":1,"y":-4,"label":"A(1;-4)"}]}[/CHIZMA]\n'
+  },
+  {
+    label: '+ Uchburchak',
+    snippet:
+      '\n[CHIZMA]{"type":"triangle","title":"Uchburchak ABC","variant":"right","vertices":["A","B","C"],"sides":["a=6","c=10","b=8"],"rightAngle":true}[/CHIZMA]\n'
+  },
+  {
+    label: '+ Sxema',
+    snippet:
+      '\n[CHIZMA]{"type":"scheme","title":"Jarayon sxemasi","nodes":["Sabab","Jarayon","Natija"]}[/CHIZMA]\n'
+  }
+];
 
 function sanitizeFileSlug(str) {
   return (
@@ -50,14 +79,16 @@ export default function HandwritingPage() {
   const [inputMode, setInputMode] = useState('ai');
 
   // Shared metadata & AI generator form
-  const [subject, setSubject] = useState('Oliy matematika');
+  const [workType, setWorkType] = useState('amaliy');
+  const [subject, setSubject] = useState('Matematika');
   const [topic, setTopic] = useState('');
-  const [pageCount, setPageCount] = useState(1);
+  const [pageCount, setPageCount] = useState(2);
   const [language, setLanguage] = useState('uz_latin');
   const [studentName, setStudentName] = useState(user?.full_name || '');
   const [groupName, setGroupName] = useState('');
   const [extraInstructions, setExtraInstructions] = useState('');
   const [useWebSearch, setUseWebSearch] = useState(true);
+  const [includeDiagrams, setIncludeDiagrams] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [lastProvider, setLastProvider] = useState('');
   const [webSources, setWebSources] = useState([]);
@@ -70,7 +101,7 @@ export default function HandwritingPage() {
 
   // Handwriting studio state
   const [text, setText] = useState(DEFAULT_SAMPLE_TEXT);
-  const [styleId, setStyleId] = useState('classic');
+  const [styleId, setStyleId] = useState('copybook');
   const [paperType, setPaperType] = useState('grid');
   const [inkColor, setInkColor] = useState('blue');
   const [fontScale, setFontScale] = useState('normal');
@@ -96,7 +127,7 @@ export default function HandwritingPage() {
       const res = await api.get('/api/handwriting/notes');
       setNotes(res.notes || []);
     } catch {
-      // ignore initial history load errors
+      // ignore
     }
   }, []);
 
@@ -150,6 +181,13 @@ export default function HandwritingPage() {
     }, 120);
   };
 
+  const handleWorkTypeSelect = (id) => {
+    setWorkType(id);
+    if (id === 'amaliy') {
+      setIncludeDiagrams(true);
+    }
+  };
+
   const handlePageCountChange = (val) => {
     if (val === '') {
       setPageCount('');
@@ -165,7 +203,7 @@ export default function HandwritingPage() {
     e.preventDefault();
     const cleanTopic = topic.trim();
     if (cleanTopic.length < 3) {
-      notify('Qoldirilgan dars mavzusini kiriting (kamida 3 ta belgi)', 'error');
+      notify('Mavzuni kiriting (kamida 3 ta belgi)', 'error');
       return;
     }
     const targetPages = Math.max(1, Math.min(30, Number(pageCount) || 1));
@@ -178,6 +216,8 @@ export default function HandwritingPage() {
         subject: subject.trim(),
         topic: cleanTopic,
         page_count: targetPages,
+        work_type: workType,
+        include_diagrams: includeDiagrams,
         language,
         student_name: studentName.trim(),
         group_name: groupName.trim(),
@@ -194,10 +234,8 @@ export default function HandwritingPage() {
         setNotes((prev) => [res.note, ...prev.filter((n) => n.id !== res.note.id)]);
         if (targetPages > 4) setViewMode('single');
         scrollToPreview();
-        notify(
-          `AI konspekt tayyorlandi (~${targetPages} bet) va qo'l yozmaga o'tkazildi!`,
-          'success'
-        );
+        const label = WORK_TYPES.find((w) => w.id === workType)?.label || 'Ish';
+        notify(`${label} tayyorlandi (~${targetPages} bet) va qo'l yozmaga o'tkazildi!`, 'success');
       }
     } catch (err) {
       notify(err.message || "AI bilan yaratishda xatolik yuz berdi", 'error');
@@ -220,6 +258,8 @@ export default function HandwritingPage() {
       const formData = new FormData();
       formData.append('file', selectedFile);
       formData.append('mode', fileMode);
+      formData.append('work_type', workType);
+      formData.append('include_diagrams', includeDiagrams ? '1' : '0');
       formData.append('page_count', String(targetPages));
       formData.append('subject', subject.trim());
       formData.append('topic', topic.trim());
@@ -259,7 +299,7 @@ export default function HandwritingPage() {
     try {
       const res = await api.post('/api/handwriting/notes', {
         subject: subject.trim(),
-        topic: topic.trim() || "Qo'l yozma konspekt",
+        topic: topic.trim() || "Qo'l yozma ish",
         content: text,
         style_id: styleId,
         paper_type: paperType,
@@ -267,7 +307,7 @@ export default function HandwritingPage() {
       });
       if (res?.note) {
         setNotes((prev) => [res.note, ...prev.filter((n) => n.id !== res.note.id)]);
-        notify('Konspekt tarixga saqlandi!', 'success');
+        notify('Ish tarixga saqlandi!', 'success');
       }
     } catch (err) {
       notify(err.message, 'error');
@@ -280,7 +320,7 @@ export default function HandwritingPage() {
     try {
       await api.delete(`/api/handwriting/notes/${id}`);
       setNotes((prev) => prev.filter((n) => n.id !== id));
-      notify("Konspekt o'chirildi", 'success');
+      notify("Yozuv o'chirildi", 'success');
     } catch (err) {
       notify(err.message, 'error');
     }
@@ -290,12 +330,16 @@ export default function HandwritingPage() {
     setSubject(note.subject || '');
     setTopic(note.topic || '');
     setText(note.content || '');
-    setStyleId(note.style_id || 'classic');
+    setStyleId(note.style_id || 'copybook');
     setPaperType(note.paper_type || 'grid');
     setInkColor(note.ink_color || 'blue');
     setShowHistory(false);
     scrollToPreview();
-    notify('Konspekt muharrirga yuklandi', 'success');
+    notify('Muharrirga yuklandi', 'success');
+  };
+
+  const insertSnippet = (snippet) => {
+    setText((prev) => `${prev}${snippet}`);
   };
 
   const downloadSinglePage = (page) => {
@@ -319,7 +363,7 @@ export default function HandwritingPage() {
     if (pages.length === 0) return;
     setExportingPdf(true);
     try {
-      const slug = sanitizeFileSlug(topic || subject || 'atrabotka');
+      const slug = sanitizeFileSlug(topic || subject || workType);
       exportPagesToPdf(pages, `${slug}-${pages.length}-bet.pdf`);
       notify(`PDF tayyor (${pages.length} bet): ${slug}-${pages.length}-bet.pdf`, 'success');
     } catch (err) {
@@ -352,11 +396,11 @@ export default function HandwritingPage() {
         <div>
           <h1 style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <PenTool size={26} color="#4f46e5" />
-            <span>Qo'l yozma AI (Atrabotka)</span>
+            <span>Qo'l yozma AI (Atrabotka · Amaliy · Mustaqil ish)</span>
           </h1>
           <p>
-            Mavzuni kiriting (1–30 bet) yoki PDF/Word fayl yuklang — AI internet manbalari asosida
-            5 xil haqiqiy qo'l yozma usulida katakli/chiziqli daftarga tayyorlab beradi
+            6 xil haqiqiy qo'l yozma usuli, matematik formulalar (kasr, ildiz, daraja), qo'lda
+            chizilgan grafik/chizmalar, 1–30 bet AI yozuvi va PDF/Word fayl konvertatsiyasi
           </p>
         </div>
         <button
@@ -379,7 +423,7 @@ export default function HandwritingPage() {
               marginBottom: 12
             }}
           >
-            <h3 style={{ margin: 0, fontSize: 15.5 }}>Saqlangan atrabotkalarim</h3>
+            <h3 style={{ margin: 0, fontSize: 15.5 }}>Saqlangan ishlarim</h3>
             <button
               type="button"
               className="btn btn-outline btn-sm"
@@ -390,7 +434,7 @@ export default function HandwritingPage() {
           </div>
           {notes.length === 0 ? (
             <p style={{ margin: 0, fontSize: 13.5, color: 'var(--text-muted)' }}>
-              Hozircha saqlangan konspektlar yo'q.
+              Hozircha saqlangan ishlar yo'q.
             </p>
           ) : (
             <div className="hw-history-list">
@@ -432,7 +476,6 @@ export default function HandwritingPage() {
       <div className="hw-studio-layout no-print">
         {/* Left Controls */}
         <section className="hw-controls-col">
-          {/* Input Source Card: AI Topic OR File Upload */}
           <div className="card hw-card">
             <div className="hw-mode-tabs">
               <button
@@ -453,6 +496,24 @@ export default function HandwritingPage() {
               </button>
             </div>
 
+            {/* Work Type Selector (shared across AI & AI-adapt) */}
+            <div className="form-group">
+              <label>Ish turi</label>
+              <div className="hw-worktype-grid">
+                {WORK_TYPES.map((wt) => (
+                  <button
+                    key={wt.id}
+                    type="button"
+                    className={`hw-worktype-btn ${workType === wt.id ? 'active' : ''}`}
+                    onClick={() => handleWorkTypeSelect(wt.id)}
+                  >
+                    <strong>{wt.label}</strong>
+                    <span>{wt.desc}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
             {inputMode === 'ai' ? (
               <form onSubmit={handleGenerate}>
                 <div className="hw-form-row">
@@ -464,7 +525,7 @@ export default function HandwritingPage() {
                       className="input"
                       value={subject}
                       onChange={(e) => setSubject(e.target.value)}
-                      placeholder="Masalan: Falsafa, Matematika"
+                      placeholder="Matematika, Tarix, Falsafa..."
                     />
                   </div>
                   <div className="form-group">
@@ -483,23 +544,26 @@ export default function HandwritingPage() {
                 </div>
 
                 <div className="form-group">
-                  <label htmlFor="hw-topic">Qoldirilgan dars mavzusi *</label>
+                  <label htmlFor="hw-topic">Mavzu nomi *</label>
                   <input
                     id="hw-topic"
                     type="text"
                     className="input"
                     value={topic}
                     onChange={(e) => setTopic(e.target.value)}
-                    placeholder="Masalan: Ehtimollar nazariyasiga kirish"
+                    placeholder={
+                      workType === 'amaliy'
+                        ? 'Masalan: Kvadrat tenglamalar va parabola grafigi'
+                        : workType === 'mustaqil'
+                          ? "Masalan: IX–XII asrlarda madaniy Uyg'onish"
+                          : 'Qoldirilgan dars mavzusi'
+                    }
                     required
                   />
                 </div>
 
-                {/* Custom Page Count (1 - 30) */}
                 <div className="form-group">
-                  <label htmlFor="hw-page-input">
-                    Nechta bet yozilsin? (1–30 bet)
-                  </label>
+                  <label htmlFor="hw-page-input">Nechta bet yozilsin? (1–30 bet)</label>
                   <div className="hw-pages-picker">
                     <input
                       id="hw-page-input"
@@ -523,10 +587,6 @@ export default function HandwritingPage() {
                       ))}
                     </div>
                   </div>
-                  <span className="hw-field-hint">
-                    Katta hajm (10, 15, 20 bet) bo'lganda AI mavzuni bir nechta bo'limga ajratib
-                    batafsil yozadi (~{Math.max(1, Number(pageCount) || 1) * 130} so'z).
-                  </span>
                 </div>
 
                 <div className="hw-form-row">
@@ -562,9 +622,24 @@ export default function HandwritingPage() {
                     className="input"
                     value={extraInstructions}
                     onChange={(e) => setExtraInstructions(e.target.value)}
-                    placeholder="Masalan: olimlar fikri, formulalar va misollar bo'lsin"
+                    placeholder="Masalan: 5 ta yechilgan misol va grafik bo'lsin"
                   />
                 </div>
+
+                <label className="hw-realism-toggle" style={{ marginTop: 0, marginBottom: 8 }}>
+                  <input
+                    type="checkbox"
+                    checked={includeDiagrams}
+                    onChange={(e) => setIncludeDiagrams(e.target.checked)}
+                  />
+                  <div>
+                    <strong>
+                      <Sigma size={13} style={{ verticalAlign: 'middle', marginRight: 5 }} />
+                      Qo'lda chizilgan chizmalar va formulalar
+                    </strong>
+                    <span>Grafik, uchburchak, aylana, sxema va kasr/ildiz formulalarini qo'shadi</span>
+                  </div>
+                </label>
 
                 <label className="hw-realism-toggle" style={{ marginTop: 0, marginBottom: 14 }}>
                   <input
@@ -577,7 +652,7 @@ export default function HandwritingPage() {
                       <Globe size={13} style={{ verticalAlign: 'middle', marginRight: 5 }} />
                       Internet ma'lumotlaridan foydalanish
                     </strong>
-                    <span>Wikipedia va tarmoqdagi real manbalardan faktlar yig'adi</span>
+                    <span>Wikipedia va tarmoqdagi manbalardan real faktlar yig'adi</span>
                   </div>
                 </label>
 
@@ -592,7 +667,10 @@ export default function HandwritingPage() {
                   ) : (
                     <>
                       <Sparkles size={17} />
-                      <span>AI bilan atrabotka yaratish ({Number(pageCount) || 1} bet)</span>
+                      <span>
+                        {WORK_TYPES.find((w) => w.id === workType)?.label} yaratish (
+                        {Number(pageCount) || 1} bet)
+                      </span>
                     </>
                   )}
                 </button>
@@ -629,7 +707,7 @@ export default function HandwritingPage() {
 
                 <div className="hw-form-row" style={{ marginTop: 14 }}>
                   <div className="form-group">
-                    <label htmlFor="hw-file-subject">Fan nomi (ixtiyoriy)</label>
+                    <label htmlFor="hw-file-subject">Fan nomi</label>
                     <input
                       id="hw-file-subject"
                       type="text"
@@ -640,7 +718,7 @@ export default function HandwritingPage() {
                     />
                   </div>
                   <div className="form-group">
-                    <label htmlFor="hw-file-group">Guruh (ixtiyoriy)</label>
+                    <label htmlFor="hw-file-group">Guruh</label>
                     <input
                       id="hw-file-group"
                       type="text"
@@ -653,7 +731,7 @@ export default function HandwritingPage() {
                 </div>
 
                 <div className="form-group">
-                  <label htmlFor="hw-file-student">Talaba F.I.Sh. (ixtiyoriy)</label>
+                  <label htmlFor="hw-file-student">Talaba F.I.Sh.</label>
                   <input
                     id="hw-file-student"
                     type="text"
@@ -740,7 +818,7 @@ export default function HandwritingPage() {
                 <CheckCircle2 size={14} />
                 <span>
                   {lastProvider === 'template'
-                    ? 'Offline shablon asosida yaratildi (AI kaliti band)'
+                    ? 'Offline shablon asosida yaratildi'
                     : lastProvider === 'file_exact'
                       ? 'Yuklangan fayl matni to‘liq ko‘chirildi'
                       : `Google Gemini (${lastProvider}) orqali yaratildi`}
@@ -772,11 +850,11 @@ export default function HandwritingPage() {
             )}
           </div>
 
-          {/* 5 Handwriting Styles */}
+          {/* 6 Handwriting Styles */}
           <div className="card hw-card">
             <div className="hw-section-title">
               <PenTool size={18} color="#4f46e5" />
-              <span>Qo'l yozma usulini tanlang (5 xil)</span>
+              <span>Qo'l yozma usulini tanlang (6 xil)</span>
             </div>
 
             <div className="hw-style-grid">
@@ -793,10 +871,11 @@ export default function HandwritingPage() {
                       fontFamily: st.fontFamily,
                       fontStyle: st.fontStyle || 'normal',
                       fontWeight: st.fontWeight,
+                      fontSize: st.id === 'copybook' || st.id === 'calligraphy' ? 19 : 23,
                       color: INK_COLORS.find((c) => c.id === inkColor)?.hex || '#193572'
                     }}
                   >
-                    Ehtimollik nazariyasi
+                    Islom moliyasi · Ehtimollik
                   </div>
                   <div className="hw-style-meta">
                     <strong>{st.name}</strong>
@@ -806,7 +885,6 @@ export default function HandwritingPage() {
               ))}
             </div>
 
-            {/* Font Size */}
             <div className="hw-sub-label">Harf kattaligi</div>
             <div className="hw-chip-row">
               {FONT_SCALES.map((fs) => (
@@ -821,7 +899,6 @@ export default function HandwritingPage() {
               ))}
             </div>
 
-            {/* Paper Type */}
             <div className="hw-sub-label">Qog'oz turi</div>
             <div className="hw-chip-row">
               {PAPER_TYPES.map((p) => (
@@ -837,7 +914,6 @@ export default function HandwritingPage() {
               ))}
             </div>
 
-            {/* Ink Color */}
             <div className="hw-sub-label">Ruchka rangi</div>
             <div className="hw-chip-row">
               {INK_COLORS.map((c) => (
@@ -866,7 +942,7 @@ export default function HandwritingPage() {
             </label>
           </div>
 
-          {/* Live Text Editor */}
+          {/* Live Text Editor + Formula & Sketch Quick-Inserts */}
           <div className="card hw-card">
             <div
               style={{
@@ -874,39 +950,67 @@ export default function HandwritingPage() {
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 gap: 8,
-                marginBottom: 10
+                marginBottom: 8
               }}
             >
               <div className="hw-section-title" style={{ marginBottom: 0 }}>
                 <FileText size={18} color="#4f46e5" />
                 <span>Matn ({wordCount} so'z)</span>
               </div>
-              <div style={{ display: 'flex', gap: 6 }}>
-                <button
-                  type="button"
-                  className="btn btn-outline btn-sm"
-                  title="Namuna matnni qaytarish"
-                  onClick={() => setText(DEFAULT_SAMPLE_TEXT)}
-                >
-                  <RotateCcw size={14} />
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-outline btn-sm"
-                  onClick={handleSaveManual}
-                  disabled={saving}
-                >
-                  <Save size={14} />
-                  <span>{saving ? '...' : 'Saqlash'}</span>
-                </button>
-              </div>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={handleSaveManual}
+                disabled={saving}
+              >
+                <Save size={14} />
+                <span>{saving ? '...' : 'Saqlash'}</span>
+              </button>
             </div>
+
+            <div className="hw-insert-bar">
+              <button
+                type="button"
+                className="hw-mini-chip"
+                onClick={() => setText(SAMPLE_PRESETS.amaliy)}
+              >
+                Namuna: Amaliy (Math)
+              </button>
+              <button
+                type="button"
+                className="hw-mini-chip"
+                onClick={() => setText(SAMPLE_PRESETS.mustaqil)}
+              >
+                Namuna: Mustaqil ish
+              </button>
+              <button
+                type="button"
+                className="hw-mini-chip"
+                onClick={() => setText(SAMPLE_PRESETS.atrabotka)}
+              >
+                Namuna: Konspekt
+              </button>
+            </div>
+
+            <div className="hw-insert-bar" style={{ marginTop: 6, marginBottom: 10 }}>
+              {QUICK_INSERTS.map((qi) => (
+                <button
+                  key={qi.label}
+                  type="button"
+                  className="hw-mini-chip accent"
+                  onClick={() => insertSnippet(qi.snippet)}
+                >
+                  {qi.label}
+                </button>
+              ))}
+            </div>
+
             <textarea
               className="input hw-text-editor"
               rows={9}
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder="Bu yerga o'z matningizni yozishingiz yoki AI konspektni tahrirlashingiz mumkin..."
+              placeholder="Bu yerga matn, \\frac{a}{b}, \\sqrt{x}, x^2, [CIRCLE:1] yoki [CHIZMA]{...}[/CHIZMA] kiritishingiz mumkin..."
             />
           </div>
         </section>
@@ -1015,7 +1119,6 @@ export default function HandwritingPage() {
         </section>
       </div>
 
-      {/* Dedicated clean A4 portrait print container */}
       <div className="hw-print-only">
         {pages.map((p) => (
           <div key={`print-${p.pageNumber}`} className="hw-print-sheet">
