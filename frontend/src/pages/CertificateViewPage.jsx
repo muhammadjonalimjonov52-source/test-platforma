@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, Download, Printer, Link2, Check } from 'lucide-react';
+import { ArrowLeft, Download, Printer, Link2, Check, FileDown } from 'lucide-react';
 import { api } from '../api/client.js';
 import { useToast } from '../components/Toast.jsx';
 import CertificateCard from '../components/CertificateCard.jsx';
-import { downloadCertificatePng } from '../utils/certificateCanvas.js';
+import { downloadCertificatePng, downloadCertificatePdf } from '../utils/certificateCanvas.js';
 
 export default function CertificateViewPage({ inAdmin = false }) {
   const { id } = useParams();
@@ -92,15 +92,23 @@ export default function CertificateViewPage({ inAdmin = false }) {
           </button>
           <button type="button" className="btn btn-secondary" onClick={() => window.print()}>
             <Printer size={16} />
-            <span>Chop etish / PDF</span>
+            <span>Chop etish</span>
           </button>
           <button
             type="button"
-            className="btn btn-primary"
+            className="btn btn-secondary"
             onClick={() => downloadCertificatePng(certificate)}
           >
             <Download size={16} />
             <span>PNG yuklab olish</span>
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => downloadCertificatePdf(certificate)}
+          >
+            <FileDown size={16} />
+            <span>PDF yuklab olish</span>
           </button>
         </div>
       </div>

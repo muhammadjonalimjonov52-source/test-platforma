@@ -1,8 +1,9 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { Award, Download, Eye, Search, ShieldCheck } from 'lucide-react';
+import { Award, Download, Eye, FileDown, Search, ShieldCheck } from 'lucide-react';
 import { api } from '../api/client.js';
-import { downloadCertificatePng } from '../utils/certificateCanvas.js';
+import { downloadCertificatePng, downloadCertificatePdf } from '../utils/certificateCanvas.js';
+import { getCertificateGrade } from '../utils/certificateMeta.js';
 
 function formatDate(dateStr) {
   if (!dateStr) return '—';
@@ -107,7 +108,12 @@ export default function CertificatesListPage({ mode = 'student' }) {
                 <div className="cert-summary-icon">
                   <Award size={22} />
                 </div>
-                <span className="badge badge-indigo">{cert.category}</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                  <span className="cert-grade-badge">
+                    Daraja: {getCertificateGrade(cert.percentage).grade}
+                  </span>
+                  <span className="badge badge-indigo">{cert.category}</span>
+                </div>
               </div>
 
               <h3>{cert.test_title}</h3>
@@ -140,8 +146,17 @@ export default function CertificatesListPage({ mode = 'student' }) {
                   style={{ flex: 1 }}
                 >
                   <Eye size={14} />
-                  <span>Ko'rish / PDF</span>
+                  <span>Ko'rish</span>
                 </Link>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => downloadCertificatePdf(cert)}
+                  title="PDF yuklab olish"
+                >
+                  <FileDown size={14} />
+                  <span>PDF</span>
+                </button>
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"

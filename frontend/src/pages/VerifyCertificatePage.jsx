@@ -6,12 +6,13 @@ import {
   CheckCircle2,
   XCircle,
   Download,
+  FileDown,
   Printer,
   ArrowLeft
 } from 'lucide-react';
 import { api } from '../api/client.js';
 import CertificateCard from '../components/CertificateCard.jsx';
-import { downloadCertificatePng } from '../utils/certificateCanvas.js';
+import { downloadCertificatePng, downloadCertificatePdf } from '../utils/certificateCanvas.js';
 
 export default function VerifyCertificatePage() {
   const { code: routeCode } = useParams();
@@ -129,20 +130,27 @@ export default function VerifyCertificatePage() {
                   ({result.percentage}%)
                 </span>
               </div>
-              <div style={{ display: 'flex', gap: 8 }}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
                   onClick={() => window.print()}
                 >
-                  <Printer size={14} /> PDF / Chop etish
+                  <Printer size={14} /> Chop etish
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => downloadCertificatePng(result)}
+                >
+                  <Download size={14} /> PNG yuklab olish
                 </button>
                 <button
                   type="button"
                   className="btn btn-success btn-sm"
-                  onClick={() => downloadCertificatePng(result)}
+                  onClick={() => downloadCertificatePdf(result)}
                 >
-                  <Download size={14} /> PNG yuklash
+                  <FileDown size={14} /> PDF yuklab olish
                 </button>
               </div>
             </div>
