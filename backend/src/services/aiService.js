@@ -383,6 +383,35 @@ export async function searchOnlineSources(rawQuery) {
   return results;
 }
 
+export async function gatherOnlineSources(rawQuery, maxItems = 6) {
+  const query = normalizeSearchQuery(rawQuery);
+  if (!query) return [];
+
+  const settled = await Promise.allSettled([
+    fetchWikipediaResults('uz', query, 2),
+    fetchWikipediaResults('ru', query, 2),
+    fetchWikipediaResults('en', query, 2),
+    fetchDuckDuckGoResult(query)
+  ]);
+
+  const seenUrls = new Set();
+  const out = [];
+  for (const s of settled) {
+    if (s.status !== 'fulfilled' || !Array.isArray(s.value)) continue;
+    for (const item of s.value) {
+      if (!item?.url || seenUrls.has(item.url) || !/^https?:\/\//i.test(item.url)) continue;
+      seenUrls.add(item.url);
+      out.push({
+        title: String(item.title || 'Manba').slice(0, 140),
+        url: item.url,
+        snippet: String(item.snippet || '').trim()
+      });
+      if (out.length >= maxItems) return out;
+    }
+  }
+  return out;
+}
+
 async function searchForQuestionContext(questionContext, fallbackQuery = '') {
   if (!questionContext) {
     return searchOnlineSources(fallbackQuery);

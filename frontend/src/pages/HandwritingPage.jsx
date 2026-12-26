@@ -10,32 +10,46 @@ import {
   FileText,
   History,
   CheckCircle2,
-  RotateCcw
+  RotateCcw,
+  Upload,
+  Globe,
+  ExternalLink,
+  BookOpen,
+  Layers
 } from 'lucide-react';
 import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../components/Toast.jsx';
 import {
   HANDWRITING_STYLES,
+  FONT_SCALES,
   PAPER_TYPES,
   INK_COLORS,
   DEFAULT_SAMPLE_TEXT,
   renderHandwrittenPages
 } from '../utils/handwritingRenderer.js';
+import { exportPagesToPdf } from '../utils/pdfExporter.js';
+
+const PAGE_QUICK_PICKS = [1, 3, 5, 10, 15, 20];
 
 function sanitizeFileSlug(str) {
-  return String(str || 'atrabotka')
-    .toLowerCase()
-    .replace(/[^a-z0-9а-яё]+/gi, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 40) || 'atrabotka';
+  return (
+    String(str || 'atrabotka')
+      .toLowerCase()
+      .replace(/[^a-z0-9а-яё]+/gi, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 40) || 'atrabotka'
+  );
 }
 
 export default function HandwritingPage() {
   const { user } = useAuth();
   const { notify } = useToast();
 
-  // AI generator form
+  // Mode: 'ai' | 'file'
+  const [inputMode, setInputMode] = useState('ai');
+
+  // Shared metadata & AI generator form
   const [subject, setSubject] = useState('Oliy matematika');
   const [topic, setTopic] = useState('');
   const [pageCount, setPageCount] = useState(1);
@@ -43,25 +57,39 @@ export default function HandwritingPage() {
   const [studentName, setStudentName] = useState(user?.full_name || '');
   const [groupName, setGroupName] = useState('');
   const [extraInstructions, setExtraInstructions] = useState('');
+  const [useWebSearch, setUseWebSearch] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [lastProvider, setLastProvider] = useState('');
+  const [webSources, setWebSources] = useState([]);
+
+  // File upload mode state
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [fileMode, setFileMode] = useState('exact'); // 'exact' | 'ai_adapt'
+  const [importingFile, setImportingFile] = useState(false);
+  const fileInputRef = useRef(null);
 
   // Handwriting studio state
   const [text, setText] = useState(DEFAULT_SAMPLE_TEXT);
   const [styleId, setStyleId] = useState('classic');
   const [paperType, setPaperType] = useState('grid');
   const [inkColor, setInkColor] = useState('blue');
+  const [fontScale, setFontScale] = useState('normal');
   const [realism, setRealism] = useState(true);
 
   const [pages, setPages] = useState([]);
   const [rendering, setRendering] = useState(true);
+  const [renderProgress, setRenderProgress] = useState({ done: 0, total: 0 });
+  const [viewMode, setViewMode] = useState('all'); // 'all' | 'single'
+  const [activePage, setActivePage] = useState(1);
   const [saving, setSaving] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
 
   // Saved notes history
   const [notes, setNotes] = useState([]);
   const [showHistory, setShowHistory] = useState(false);
 
   const renderSeqRef = useRef(0);
+  const previewTopRef = useRef(null);
 
   const loadNotes = useCallback(async () => {
     try {
@@ -81,16 +109,24 @@ export default function HandwritingPage() {
     const seq = ++renderSeqRef.current;
     const timer = setTimeout(async () => {
       setRendering(true);
+      setRenderProgress({ done: 0, total: 0 });
       try {
         const rendered = await renderHandwrittenPages({
           text,
           styleId,
           paperType,
           inkColor,
-          realism
+          fontScale,
+          realism,
+          onProgress: (done, total) => {
+            if (active && seq === renderSeqRef.current) {
+              setRenderProgress({ done, total });
+            }
+          }
         });
         if (active && seq === renderSeqRef.current) {
           setPages(rendered);
+          setActivePage((prev) => Math.min(prev, Math.max(1, rendered.length)));
         }
       } catch (err) {
         if (active) notify(`Chizishda xatolik: ${err.message}`, 'error');
@@ -99,13 +135,31 @@ export default function HandwritingPage() {
           setRendering(false);
         }
       }
-    }, 220);
+    }, 240);
 
     return () => {
       active = false;
       clearTimeout(timer);
     };
-  }, [text, styleId, paperType, inkColor, realism, notify]);
+  }, [text, styleId, paperType, inkColor, fontScale, realism, notify]);
+
+  const scrollToPreview = () => {
+    setActivePage(1);
+    setTimeout(() => {
+      previewTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 120);
+  };
+
+  const handlePageCountChange = (val) => {
+    if (val === '') {
+      setPageCount('');
+      return;
+    }
+    const n = Math.floor(Number(val));
+    if (Number.isFinite(n)) {
+      setPageCount(Math.max(1, Math.min(30, n)));
+    }
+  };
 
   const handleGenerate = async (e) => {
     e.preventDefault();
@@ -114,16 +168,21 @@ export default function HandwritingPage() {
       notify('Qoldirilgan dars mavzusini kiriting (kamida 3 ta belgi)', 'error');
       return;
     }
+    const targetPages = Math.max(1, Math.min(30, Number(pageCount) || 1));
+    setPageCount(targetPages);
     setGenerating(true);
+    setWebSources([]);
+
     try {
       const res = await api.post('/api/handwriting/generate', {
         subject: subject.trim(),
         topic: cleanTopic,
-        page_count: pageCount,
+        page_count: targetPages,
         language,
         student_name: studentName.trim(),
         group_name: groupName.trim(),
         extra_instructions: extraInstructions.trim(),
+        use_web_search: useWebSearch,
         style_id: styleId,
         paper_type: paperType,
         ink_color: inkColor
@@ -131,13 +190,63 @@ export default function HandwritingPage() {
       if (res?.note?.content) {
         setText(res.note.content);
         setLastProvider(res.provider_used || '');
+        setWebSources(Array.isArray(res.sources) ? res.sources : []);
         setNotes((prev) => [res.note, ...prev.filter((n) => n.id !== res.note.id)]);
-        notify("AI konspekt tayyorlandi va qo'l yozmaga o'tkazildi!", 'success');
+        if (targetPages > 4) setViewMode('single');
+        scrollToPreview();
+        notify(
+          `AI konspekt tayyorlandi (~${targetPages} bet) va qo'l yozmaga o'tkazildi!`,
+          'success'
+        );
       }
     } catch (err) {
       notify(err.message || "AI bilan yaratishda xatolik yuz berdi", 'error');
     } finally {
       setGenerating(false);
+    }
+  };
+
+  const handleImportFile = async (e) => {
+    e.preventDefault();
+    if (!selectedFile) {
+      notify('Iltimos, avval PDF, DOCX, DOC yoki TXT fayl tanlang', 'error');
+      return;
+    }
+    const targetPages = Math.max(1, Math.min(30, Number(pageCount) || 5));
+    setImportingFile(true);
+    setWebSources([]);
+
+    try {
+      const formData = new FormData();
+      formData.append('file', selectedFile);
+      formData.append('mode', fileMode);
+      formData.append('page_count', String(targetPages));
+      formData.append('subject', subject.trim());
+      formData.append('topic', topic.trim());
+      formData.append('student_name', studentName.trim());
+      formData.append('group_name', groupName.trim());
+      formData.append('language', language);
+      formData.append('style_id', styleId);
+      formData.append('paper_type', paperType);
+      formData.append('ink_color', inkColor);
+
+      const res = await api.upload('/api/handwriting/import-file', formData);
+      if (res?.note?.content) {
+        setText(res.note.content);
+        if (!topic.trim() && res.note.topic) setTopic(res.note.topic);
+        setLastProvider(res.provider_used || 'file_exact');
+        setNotes((prev) => [res.note, ...prev.filter((n) => n.id !== res.note.id)]);
+        if (res.note.content.length > 3500) setViewMode('single');
+        scrollToPreview();
+        notify(
+          `«${res.filename}» (${res.extracted_chars} belgi) qo'l yozma daftarga o'tkazildi!`,
+          'success'
+        );
+      }
+    } catch (err) {
+      notify(err.message || "Faylni o'qishda xatolik yuz berdi", 'error');
+    } finally {
+      setImportingFile(false);
     }
   };
 
@@ -185,13 +294,14 @@ export default function HandwritingPage() {
     setPaperType(note.paper_type || 'grid');
     setInkColor(note.ink_color || 'blue');
     setShowHistory(false);
-    notify("Konspekt muharrirga yuklandi", 'success');
+    scrollToPreview();
+    notify('Konspekt muharrirga yuklandi', 'success');
   };
 
   const downloadSinglePage = (page) => {
     const a = document.createElement('a');
     a.href = page.dataUrl;
-    a.download = `${sanitizeFileSlug(topic || subject)}-bet-${page.pageNumber}.png`;
+    a.download = `${sanitizeFileSlug(topic || subject)}-bet-${page.pageNumber}.jpg`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -200,9 +310,23 @@ export default function HandwritingPage() {
   const downloadAllPages = () => {
     if (pages.length === 0) return;
     pages.forEach((p, idx) => {
-      setTimeout(() => downloadSinglePage(p), idx * 280);
+      setTimeout(() => downloadSinglePage(p), idx * 240);
     });
-    notify(`${pages.length} ta bet yuklab olinmoqda...`, 'success');
+    notify(`${pages.length} ta bet rasm sifatida yuklab olinmoqda...`, 'success');
+  };
+
+  const handleDownloadPdf = () => {
+    if (pages.length === 0) return;
+    setExportingPdf(true);
+    try {
+      const slug = sanitizeFileSlug(topic || subject || 'atrabotka');
+      exportPagesToPdf(pages, `${slug}-${pages.length}-bet.pdf`);
+      notify(`PDF tayyor (${pages.length} bet): ${slug}-${pages.length}-bet.pdf`, 'success');
+    } catch (err) {
+      notify(`PDF yaratishda xatolik: ${err.message}`, 'error');
+    } finally {
+      setExportingPdf(false);
+    }
   };
 
   const handlePrintPdf = () => {
@@ -217,6 +341,10 @@ export default function HandwritingPage() {
   };
 
   const wordCount = text.trim() ? text.trim().split(/\s+/).length : 0;
+  const visiblePages =
+    viewMode === 'single' && pages.length > 0
+      ? [pages[Math.min(activePage - 1, pages.length - 1)]]
+      : pages;
 
   return (
     <div className="hw-page-root">
@@ -227,8 +355,8 @@ export default function HandwritingPage() {
             <span>Qo'l yozma AI (Atrabotka)</span>
           </h1>
           <p>
-            Qoldirilgan dars mavzusini AI yordamida konspekt qilib, 5 xil haqiqiy qo'l yozma
-            usulida katakli/chiziqli daftarga tayyorlang va PDF yoki PNG sifatida yuklab oling
+            Mavzuni kiriting (1–30 bet) yoki PDF/Word fayl yuklang — AI internet manbalari asosida
+            5 xil haqiqiy qo'l yozma usulida katakli/chiziqli daftarga tayyorlab beradi
           </p>
         </div>
         <button
@@ -262,8 +390,7 @@ export default function HandwritingPage() {
           </div>
           {notes.length === 0 ? (
             <p style={{ margin: 0, fontSize: 13.5, color: 'var(--text-muted)' }}>
-              Hozircha saqlangan konspektlar yo'q. Mavzu kiritib «AI bilan atrabotka yaratish»
-              tugmasini bosing.
+              Hozircha saqlangan konspektlar yo'q.
             </p>
           ) : (
             <div className="hw-history-list">
@@ -305,134 +432,344 @@ export default function HandwritingPage() {
       <div className="hw-studio-layout no-print">
         {/* Left Controls */}
         <section className="hw-controls-col">
-          {/* AI Generator */}
+          {/* Input Source Card: AI Topic OR File Upload */}
           <div className="card hw-card">
-            <div className="hw-section-title">
-              <Sparkles size={18} color="#4f46e5" />
-              <span>AI bilan atrabotka yaratish</span>
+            <div className="hw-mode-tabs">
+              <button
+                type="button"
+                className={`hw-mode-tab ${inputMode === 'ai' ? 'active' : ''}`}
+                onClick={() => setInputMode('ai')}
+              >
+                <Sparkles size={15} />
+                <span>AI mavzu bo'yicha</span>
+              </button>
+              <button
+                type="button"
+                className={`hw-mode-tab ${inputMode === 'file' ? 'active' : ''}`}
+                onClick={() => setInputMode('file')}
+              >
+                <Upload size={15} />
+                <span>PDF / Word fayldan</span>
+              </button>
             </div>
 
-            <form onSubmit={handleGenerate}>
-              <div className="hw-form-row">
+            {inputMode === 'ai' ? (
+              <form onSubmit={handleGenerate}>
+                <div className="hw-form-row">
+                  <div className="form-group">
+                    <label htmlFor="hw-subject">Fan nomi</label>
+                    <input
+                      id="hw-subject"
+                      type="text"
+                      className="input"
+                      value={subject}
+                      onChange={(e) => setSubject(e.target.value)}
+                      placeholder="Masalan: Falsafa, Matematika"
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="hw-lang">Alifbo / Til</label>
+                    <select
+                      id="hw-lang"
+                      className="input"
+                      value={language}
+                      onChange={(e) => setLanguage(e.target.value)}
+                    >
+                      <option value="uz_latin">O'zbek (Lotin)</option>
+                      <option value="uz_cyrillic">O'zbek (Kirill)</option>
+                      <option value="ru">Rus tili</option>
+                    </select>
+                  </div>
+                </div>
+
                 <div className="form-group">
-                  <label htmlFor="hw-subject">Fan nomi</label>
+                  <label htmlFor="hw-topic">Qoldirilgan dars mavzusi *</label>
                   <input
-                    id="hw-subject"
+                    id="hw-topic"
                     type="text"
                     className="input"
-                    value={subject}
-                    onChange={(e) => setSubject(e.target.value)}
-                    placeholder="Masalan: Oliy matematika"
+                    value={topic}
+                    onChange={(e) => setTopic(e.target.value)}
+                    placeholder="Masalan: Ehtimollar nazariyasiga kirish"
+                    required
                   />
                 </div>
+
+                {/* Custom Page Count (1 - 30) */}
                 <div className="form-group">
-                  <label htmlFor="hw-lang">Alifbo / Til</label>
-                  <select
-                    id="hw-lang"
-                    className="input"
-                    value={language}
-                    onChange={(e) => setLanguage(e.target.value)}
-                  >
-                    <option value="uz_latin">O'zbek (Lotin)</option>
-                    <option value="uz_cyrillic">O'zbek (Kirill)</option>
-                    <option value="ru">Rus tili</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="form-group">
-                <label htmlFor="hw-topic">Qoldirilgan dars mavzusi *</label>
-                <input
-                  id="hw-topic"
-                  type="text"
-                  className="input"
-                  value={topic}
-                  onChange={(e) => setTopic(e.target.value)}
-                  placeholder="Masalan: Ehtimollar nazariyasiga kirish va klassik ta'rif"
-                  required
-                />
-              </div>
-
-              <div className="hw-form-row">
-                <div className="form-group">
-                  <label htmlFor="hw-pages">Taxminiy hajm</label>
-                  <select
-                    id="hw-pages"
-                    className="input"
-                    value={pageCount}
-                    onChange={(e) => setPageCount(Number(e.target.value))}
-                  >
-                    <option value={1}>1 bet (qisqa)</option>
-                    <option value={2}>2 bet (o'rtacha)</option>
-                    <option value={3}>3 bet (batafsil)</option>
-                  </select>
-                </div>
-                <div className="form-group">
-                  <label htmlFor="hw-group">Guruh (ixtiyoriy)</label>
-                  <input
-                    id="hw-group"
-                    type="text"
-                    className="input"
-                    value={groupName}
-                    onChange={(e) => setGroupName(e.target.value)}
-                    placeholder="Masalan: 214-guruh"
-                  />
-                </div>
-              </div>
-
-              <div className="form-group">
-                <label htmlFor="hw-student">Talaba F.I.Sh. (ixtiyoriy)</label>
-                <input
-                  id="hw-student"
-                  type="text"
-                  className="input"
-                  value={studentName}
-                  onChange={(e) => setStudentName(e.target.value)}
-                  placeholder="Ism Familiya"
-                />
-              </div>
-
-              <div className="form-group">
-                <label htmlFor="hw-extra">Qo'shimcha ko'rsatma (ixtiyoriy)</label>
-                <input
-                  id="hw-extra"
-                  type="text"
-                  className="input"
-                  value={extraInstructions}
-                  onChange={(e) => setExtraInstructions(e.target.value)}
-                  placeholder="Masalan: 2 ta misol va formulalar ham bo'lsin"
-                />
-              </div>
-
-              <button
-                type="submit"
-                className="btn btn-primary btn-block"
-                disabled={generating}
-              >
-                {generating ? (
-                  <>
-                    <Loader2 size={17} className="spin" />
-                    <span>AI konspekt yozmoqda...</span>
-                  </>
-                ) : (
-                  <>
-                    <Sparkles size={17} />
-                    <span>AI bilan atrabotka yaratish</span>
-                  </>
-                )}
-              </button>
-
-              {lastProvider && (
-                <div className="hw-provider-note">
-                  <CheckCircle2 size={14} />
-                  <span>
-                    {lastProvider === 'template'
-                      ? 'Shablon asosida yaratildi (AI kaliti vaqtincha band)'
-                      : `Google Gemini (${lastProvider}) orqali yaratildi`}
+                  <label htmlFor="hw-page-input">
+                    Nechta bet yozilsin? (1–30 bet)
+                  </label>
+                  <div className="hw-pages-picker">
+                    <input
+                      id="hw-page-input"
+                      type="number"
+                      min={1}
+                      max={30}
+                      className="input hw-pages-num"
+                      value={pageCount}
+                      onChange={(e) => handlePageCountChange(e.target.value)}
+                    />
+                    <div className="hw-pages-chips">
+                      {PAGE_QUICK_PICKS.map((n) => (
+                        <button
+                          key={n}
+                          type="button"
+                          className={`hw-count-chip ${Number(pageCount) === n ? 'active' : ''}`}
+                          onClick={() => setPageCount(n)}
+                        >
+                          {n}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <span className="hw-field-hint">
+                    Katta hajm (10, 15, 20 bet) bo'lganda AI mavzuni bir nechta bo'limga ajratib
+                    batafsil yozadi (~{Math.max(1, Number(pageCount) || 1) * 130} so'z).
                   </span>
                 </div>
-              )}
-            </form>
+
+                <div className="hw-form-row">
+                  <div className="form-group">
+                    <label htmlFor="hw-student">Talaba F.I.Sh.</label>
+                    <input
+                      id="hw-student"
+                      type="text"
+                      className="input"
+                      value={studentName}
+                      onChange={(e) => setStudentName(e.target.value)}
+                      placeholder="Ism Familiya"
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="hw-group">Guruh</label>
+                    <input
+                      id="hw-group"
+                      type="text"
+                      className="input"
+                      value={groupName}
+                      onChange={(e) => setGroupName(e.target.value)}
+                      placeholder="64-sa-ATT-24"
+                    />
+                  </div>
+                </div>
+
+                <div className="form-group">
+                  <label htmlFor="hw-extra">Qo'shimcha ko'rsatma (ixtiyoriy)</label>
+                  <input
+                    id="hw-extra"
+                    type="text"
+                    className="input"
+                    value={extraInstructions}
+                    onChange={(e) => setExtraInstructions(e.target.value)}
+                    placeholder="Masalan: olimlar fikri, formulalar va misollar bo'lsin"
+                  />
+                </div>
+
+                <label className="hw-realism-toggle" style={{ marginTop: 0, marginBottom: 14 }}>
+                  <input
+                    type="checkbox"
+                    checked={useWebSearch}
+                    onChange={(e) => setUseWebSearch(e.target.checked)}
+                  />
+                  <div>
+                    <strong>
+                      <Globe size={13} style={{ verticalAlign: 'middle', marginRight: 5 }} />
+                      Internet ma'lumotlaridan foydalanish
+                    </strong>
+                    <span>Wikipedia va tarmoqdagi real manbalardan faktlar yig'adi</span>
+                  </div>
+                </label>
+
+                <button type="submit" className="btn btn-primary btn-block" disabled={generating}>
+                  {generating ? (
+                    <>
+                      <Loader2 size={17} className="spin" />
+                      <span>
+                        AI yozmoqda ({Number(pageCount) || 1} bet — kuting)...
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles size={17} />
+                      <span>AI bilan atrabotka yaratish ({Number(pageCount) || 1} bet)</span>
+                    </>
+                  )}
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleImportFile}>
+                <div
+                  className={`hw-dropzone ${selectedFile ? 'has-file' : ''}`}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".pdf,.docx,.doc,.txt"
+                    style={{ display: 'none' }}
+                    onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
+                  />
+                  <Upload size={26} color="#4f46e5" />
+                  {selectedFile ? (
+                    <>
+                      <strong>{selectedFile.name}</strong>
+                      <span>
+                        {(selectedFile.size / 1024).toFixed(1)} KB — boshqa fayl tanlash uchun
+                        bosing
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <strong>PDF, DOCX, DOC yoki TXT fayl tanlang</strong>
+                      <span>Maksimal hajmi 15 MB. Matn avtomatik qo'l yozmaga o'giriladi.</span>
+                    </>
+                  )}
+                </div>
+
+                <div className="hw-form-row" style={{ marginTop: 14 }}>
+                  <div className="form-group">
+                    <label htmlFor="hw-file-subject">Fan nomi (ixtiyoriy)</label>
+                    <input
+                      id="hw-file-subject"
+                      type="text"
+                      className="input"
+                      value={subject}
+                      onChange={(e) => setSubject(e.target.value)}
+                      placeholder="Masalan: Tarix"
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="hw-file-group">Guruh (ixtiyoriy)</label>
+                    <input
+                      id="hw-file-group"
+                      type="text"
+                      className="input"
+                      value={groupName}
+                      onChange={(e) => setGroupName(e.target.value)}
+                      placeholder="64-sa-ATT-24"
+                    />
+                  </div>
+                </div>
+
+                <div className="form-group">
+                  <label htmlFor="hw-file-student">Talaba F.I.Sh. (ixtiyoriy)</label>
+                  <input
+                    id="hw-file-student"
+                    type="text"
+                    className="input"
+                    value={studentName}
+                    onChange={(e) => setStudentName(e.target.value)}
+                    placeholder="Ism Familiya"
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label>Konvertatsiya rejimi</label>
+                  <div className="hw-chip-row">
+                    <button
+                      type="button"
+                      className={`hw-paper-chip ${fileMode === 'exact' ? 'active' : ''}`}
+                      onClick={() => setFileMode('exact')}
+                    >
+                      <BookOpen size={14} />
+                      <span>Aynan fayl matnini ko'chirish</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`hw-paper-chip ${fileMode === 'ai_adapt' ? 'active' : ''}`}
+                      onClick={() => setFileMode('ai_adapt')}
+                    >
+                      <Sparkles size={14} />
+                      <span>AI orqali kerakli betga moslash</span>
+                    </button>
+                  </div>
+                </div>
+
+                {fileMode === 'ai_adapt' && (
+                  <div className="form-group">
+                    <label htmlFor="hw-adapt-pages">Nechta betga moslansin? (1–30)</label>
+                    <div className="hw-pages-picker">
+                      <input
+                        id="hw-adapt-pages"
+                        type="number"
+                        min={1}
+                        max={30}
+                        className="input hw-pages-num"
+                        value={pageCount}
+                        onChange={(e) => handlePageCountChange(e.target.value)}
+                      />
+                      <div className="hw-pages-chips">
+                        {PAGE_QUICK_PICKS.map((n) => (
+                          <button
+                            key={n}
+                            type="button"
+                            className={`hw-count-chip ${Number(pageCount) === n ? 'active' : ''}`}
+                            onClick={() => setPageCount(n)}
+                          >
+                            {n}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  className="btn btn-primary btn-block"
+                  disabled={importingFile || !selectedFile}
+                >
+                  {importingFile ? (
+                    <>
+                      <Loader2 size={17} className="spin" />
+                      <span>Fayl o'qilib qo'l yozmaga o'girilmoqda...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Upload size={17} />
+                      <span>Faylni qo'l yozmaga o'tkazish</span>
+                    </>
+                  )}
+                </button>
+              </form>
+            )}
+
+            {lastProvider && (
+              <div className="hw-provider-note">
+                <CheckCircle2 size={14} />
+                <span>
+                  {lastProvider === 'template'
+                    ? 'Offline shablon asosida yaratildi (AI kaliti band)'
+                    : lastProvider === 'file_exact'
+                      ? 'Yuklangan fayl matni to‘liq ko‘chirildi'
+                      : `Google Gemini (${lastProvider}) orqali yaratildi`}
+                </span>
+              </div>
+            )}
+
+            {webSources.length > 0 && (
+              <div className="hw-sources-box">
+                <div className="hw-sources-title">
+                  <Globe size={13} />
+                  <span>Foydalanilgan internet manbalari ({webSources.length}):</span>
+                </div>
+                <div className="hw-sources-list">
+                  {webSources.map((s, idx) => (
+                    <a
+                      key={idx}
+                      href={s.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="hw-source-chip"
+                    >
+                      <span>{s.title}</span>
+                      <ExternalLink size={11} />
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* 5 Handwriting Styles */}
@@ -454,8 +791,9 @@ export default function HandwritingPage() {
                     className="hw-style-sample"
                     style={{
                       fontFamily: st.fontFamily,
+                      fontStyle: st.fontStyle || 'normal',
                       fontWeight: st.fontWeight,
-                      color: INK_COLORS.find((c) => c.id === inkColor)?.hex || '#1b3b7a'
+                      color: INK_COLORS.find((c) => c.id === inkColor)?.hex || '#193572'
                     }}
                   >
                     Ehtimollik nazariyasi
@@ -464,6 +802,21 @@ export default function HandwritingPage() {
                     <strong>{st.name}</strong>
                     <span>{st.desc}</span>
                   </div>
+                </button>
+              ))}
+            </div>
+
+            {/* Font Size */}
+            <div className="hw-sub-label">Harf kattaligi</div>
+            <div className="hw-chip-row">
+              {FONT_SCALES.map((fs) => (
+                <button
+                  key={fs.id}
+                  type="button"
+                  className={`hw-paper-chip ${fontScale === fs.id ? 'active' : ''}`}
+                  onClick={() => setFontScale(fs.id)}
+                >
+                  <span>{fs.label}</span>
                 </button>
               ))}
             </div>
@@ -478,10 +831,7 @@ export default function HandwritingPage() {
                   className={`hw-paper-chip ${paperType === p.id ? 'active' : ''}`}
                   onClick={() => setPaperType(p.id)}
                 >
-                  <span
-                    className="hw-paper-swatch"
-                    style={{ background: p.swatch }}
-                  />
+                  <span className="hw-paper-swatch" style={{ background: p.swatch }} />
                   <span>{p.name}</span>
                 </button>
               ))}
@@ -511,7 +861,7 @@ export default function HandwritingPage() {
               />
               <div>
                 <strong>Tabiiy daftar effekti</strong>
-                <span>Qog'oz soyasi, yengil donadorlik va ruchka bosimi o'zgarishi</span>
+                <span>Ruchka siyohining kataklarga singishi, orqa bet soyasi va tabiiy og'ish</span>
               </div>
             </label>
           </div>
@@ -529,7 +879,7 @@ export default function HandwritingPage() {
             >
               <div className="hw-section-title" style={{ marginBottom: 0 }}>
                 <FileText size={18} color="#4f46e5" />
-                <span>Matnni tahrirlash ({wordCount} so'z)</span>
+                <span>Matn ({wordCount} so'z)</span>
               </div>
               <div style={{ display: 'flex', gap: 6 }}>
                 <button
@@ -562,15 +912,19 @@ export default function HandwritingPage() {
         </section>
 
         {/* Right Live Notebook Preview */}
-        <section className="hw-preview-col">
+        <section className="hw-preview-col" ref={previewTopRef}>
           <div className="hw-preview-toolbar card">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <span className="badge badge-primary">
+                <Layers size={13} style={{ marginRight: 4 }} />
                 {pages.length} ta bet
               </span>
               {rendering && (
                 <span className="hw-rendering-label">
-                  <Loader2 size={14} className="spin" /> Chizilmoqda...
+                  <Loader2 size={14} className="spin" />
+                  {renderProgress.total > 0
+                    ? `Chizilmoqda: ${renderProgress.done} / ${renderProgress.total} bet...`
+                    : 'Chizilmoqda...'}
                 </span>
               )}
             </div>
@@ -582,22 +936,60 @@ export default function HandwritingPage() {
                 disabled={pages.length === 0 || rendering}
               >
                 <Download size={15} />
-                <span>Barchasi (PNG)</span>
+                <span>Rasm (JPG)</span>
               </button>
               <button
                 type="button"
-                className="btn btn-primary btn-sm"
+                className="btn btn-outline btn-sm"
                 onClick={handlePrintPdf}
                 disabled={pages.length === 0 || rendering}
               >
                 <Printer size={15} />
-                <span>PDF / Chop etish</span>
+                <span>Chop etish</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={handleDownloadPdf}
+                disabled={pages.length === 0 || rendering || exportingPdf}
+              >
+                <Download size={15} />
+                <span>{exportingPdf ? 'Tayyorlanmoqda...' : 'PDF yuklab olish'}</span>
               </button>
             </div>
           </div>
 
+          {pages.length > 3 && (
+            <div className="hw-page-jump-bar card">
+              <div className="hw-jump-pills">
+                {pages.map((p) => (
+                  <button
+                    key={`jump-${p.pageNumber}`}
+                    type="button"
+                    className={`hw-count-chip ${
+                      viewMode === 'single' && activePage === p.pageNumber ? 'active' : ''
+                    }`}
+                    onClick={() => {
+                      setViewMode('single');
+                      setActivePage(p.pageNumber);
+                    }}
+                  >
+                    {p.pageNumber}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => setViewMode((m) => (m === 'all' ? 'single' : 'all'))}
+              >
+                {viewMode === 'all' ? '1 betdan ko‘rish' : 'Barcha betlar'}
+              </button>
+            </div>
+          )}
+
           <div className="hw-pages-stack">
-            {pages.map((p) => (
+            {visiblePages.map((p) => (
               <div key={p.pageNumber} className="hw-page-card">
                 <img
                   src={p.dataUrl}
@@ -605,14 +997,16 @@ export default function HandwritingPage() {
                   className="hw-page-img"
                 />
                 <div className="hw-page-bar">
-                  <span>{p.pageNumber}-bet</span>
+                  <span>
+                    {p.pageNumber} / {pages.length}-bet
+                  </span>
                   <button
                     type="button"
                     className="btn btn-outline btn-sm"
                     onClick={() => downloadSinglePage(p)}
                   >
                     <Download size={14} />
-                    <span>PNG yuklash</span>
+                    <span>Rasm yuklash</span>
                   </button>
                 </div>
               </div>
